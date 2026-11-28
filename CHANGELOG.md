@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## 0.3.1 (unreleased)
+## 0.3.1 (2026-11-29)
 
 Easier, sturdier installs for students.
 
