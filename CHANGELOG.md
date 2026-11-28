@@ -4,6 +4,12 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- `init` refuses a `--source-root` that is not an existing folder, and says
+  so when the path still contains quote marks (for example from quoting it
+  twice), instead of registering a path the server cannot read.
+
 ## 0.3.1 (2026-11-29)
 
 Easier, sturdier installs for students.

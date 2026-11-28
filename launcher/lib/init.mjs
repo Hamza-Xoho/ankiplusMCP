@@ -60,6 +60,10 @@ function portableEntry(flags, io) {
   return { command: 'npx', args: ['-y', npxRef(io.env), 'serve', ...serverFlags(flags, io)] };
 }
 
+function isDirectory(path) {
+  try { return statSync(path).isDirectory(); } catch { return false; }
+}
+
 const manifestPath = (io) => join(dataDir(io), 'install-manifest.json');
 
 function readManifest(io) {
@@ -217,6 +221,14 @@ export async function initMain(argv, io) {
   if (!flags.yes && !flags['dry-run'] && !io.isTTY) {
     io.err('ankiplusmcp init: pass --yes to run without a prompt, or --dry-run to preview.\n');
     return 3;
+  }
+
+  const badRoot = flags.sourceRoots.map((root) => [root, absolute(root, io)]).find(([, path]) => !isDirectory(path));
+  if (badRoot) {
+    const [given, path] = badRoot;
+    const quotes = /^['"]|['"]$/.test(given) ? ' It still has quote marks in it: use one pair of double quotes around the path, not two.' : '';
+    io.err(`ankiplusmcp init: --source-root ${given} is not a folder (looked for ${path}).${quotes}\n`);
+    return 2;
   }
 
   if (!findUv(io.env, io.homedir)) {
