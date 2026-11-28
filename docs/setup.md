@@ -8,21 +8,38 @@ contains the shortest path to your first study task.
 
 ## Install and register
 
+**Claude Desktop users:** the simplest route is the `.mcpb` extension from the
+[releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases/latest); the
+[student guide](students.md#claude-desktop) walks through it. Claude Desktop
+then runs the server with its own uv and asks for your lecture folders, so no
+Node, uv or terminal is needed. The rest of this section covers `init`, which
+suits Claude Code and other hosts.
+
 You need [Node](https://nodejs.org) 18 or newer and [uv](https://docs.astral.sh/uv/).
 uv fetches Python and the server's dependencies for you. macOS and Linux are
-supported; Windows is untested.
+supported; Windows paths are handled but untested.
 
 Register the server in your AI host with one command:
 
 ```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.0 init --host claude-code --source-root /absolute/lectures
+npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 init --host claude-code --source-root /absolute/lectures
 ```
 
-`init` shows every change before it makes it, backs up any file it edits, and
-installs the companion skill where the host has a place for one. It never
-replaces an existing `ankiplusmcp` entry or a skill copy you have edited unless
-you pass `--force`. It finishes by starting the server once, because the very
-first start downloads dependencies and can take a minute or more.
+`init` shows every change before it makes it, then:
+
+1. installs a private copy of the server for this version in your per-user
+   data folder (`~/Library/Application Support/ankiplusmcp/runtime/` on macOS,
+   `~/.local/share/ankiplusmcp/runtime/` on Linux). The first install downloads
+   about 500 MB;
+2. registers that copy in the host **by absolute path**. The host starts it
+   directly: no Node, no PATH lookup and no network at start, so it works in
+   desktop apps and offline;
+3. installs the companion skill where the host has a place for one;
+4. runs `doctor` once and lists anything optional that is missing.
+
+It backs up any file it edits. It replaces an entry or skill copy that an
+earlier `init` wrote (so rerunning `init` from a newer version upgrades), but
+never one you wrote or edited yourself unless you pass `--force`.
 
 | Flag | Meaning |
 | --- | --- |
@@ -33,7 +50,7 @@ first start downloads dependencies and can take a minute or more.
 | `--profile NAME` | `default` or `coldrecall` (see Profiles). |
 | `--dry-run` | Show what would change and stop. |
 | `--yes` | Do not ask for confirmation. |
-| `--print` | Print a generic config snippet for any other host and change nothing. |
+| `--print` | Print a portable `npx` config snippet for any other host and change nothing. It needs Node on the host's PATH and network at start; prefer `init` where possible. |
 | `--json` | Machine-readable result on stdout. |
 
 How each host is registered:
@@ -41,25 +58,28 @@ How each host is registered:
 | Host | What `init` does |
 | --- | --- |
 | Claude Code | User scope runs `claude mcp add`; project scope edits `.mcp.json`. Skill goes to `.claude/skills/`. |
-| Claude Desktop | Edits `claude_desktop_config.json`. |
+| Claude Desktop | Edits `claude_desktop_config.json` (macOS, Windows `%APPDATA%\\Claude`). No skill: upload `ankiplusmcp-skill.zip` from the release in Claude's settings, or rely on `get_guidance` topic `companion`. |
 | Codex | Runs `codex mcp add`. |
 | OpenCode | Edits `opencode.json` (`mcp.servers`, the v2 layout). |
 | Hermes Agent | Prints the YAML to add to `~/.hermes/config.yaml`; it does not edit YAML. |
 
-Registration is covered by automated tests against sample config files. On a
-real machine only Claude Code has been tried, and only as a dry run; treat the
-others as untested until you have run them once.
+Registration is covered by automated tests against sample config files, and a
+full `init`, start and `uninstall` for Claude Desktop's config runs on Linux in
+development checks. Claude Code is the host used daily; treat Codex, OpenCode,
+Hermes and Windows as untested until you have run them once.
 
 The other commands:
 
 ```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.0 doctor      # what is missing, and the command that fixes it
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.0 setup       # download Chromium for card previews (asks first)
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.0 uninstall   # remove exactly what init added
+npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor      # what is missing, and the command that fixes it
+npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 setup       # download Chromium for card previews (asks first)
+npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 uninstall   # remove exactly what init added (keeps your workspaces)
 ```
 
 OCR needs the Tesseract program (`brew install tesseract`, or
-`sudo apt-get install -y tesseract-ocr`). Card previews need a browser: either
+`sudo apt-get install -y tesseract-ocr`). The server also looks in Homebrew's
+folders, so a Homebrew Tesseract is found even when a desktop host starts it
+with a short PATH. Card previews need a browser: either
 Chromium, which `setup` installs, or Google Chrome. If Google Chrome is
 installed, you do not need to run `setup`. Everything else works without
 either, and a tool that needs a missing one returns a `DEPENDENCY` error naming
@@ -89,11 +109,12 @@ browser = "chrome"
 
 ### Without npx
 
-The launcher only finds uv and starts the Python program. You can do that
-yourself:
+`npx … serve` (what older `init` versions registered) still works: it finds uv
+and runs the tagged version through `uvx`, which needs network at every start.
+You can also do that yourself:
 
 ```sh
-uvx --from "ankiplusmcp[all] @ git+https://github.com/Hamza-Xoho/ankiplusMCP@v0.3.0" ankiplusmcp --source-root /absolute/lectures
+uvx --from "ankiplusmcp[all] @ git+https://github.com/Hamza-Xoho/ankiplusMCP@v0.3.1" ankiplusmcp --source-root /absolute/lectures
 ```
 
 The server speaks MCP over stdio. It is not an HTTP server and opens no port.

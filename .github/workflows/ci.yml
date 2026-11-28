@@ -94,9 +94,10 @@ jobs:
           npm pack
       - name: End to end through npx, uv and the built wheel
         run: |
-          export ANKIPLUSMCP_PY_SPEC="ankiplusmcp[all] @ file://$PWD/dist/ankiplusmcp-0.3.0-py3-none-any.whl"
+          version="$(node -p "require('./package.json').version")"
+          export ANKIPLUSMCP_PY_SPEC="ankiplusmcp[all] @ file://$PWD/dist/ankiplusmcp-$version-py3-none-any.whl"
           # A bare path would be run as a command; --package installs the tarball.
-          package="file:$PWD/ankiplusmcp-0.3.0.tgz"
+          package="file:$PWD/ankiplusmcp-$version.tgz"
           smoke="$PWD/scripts/smoke-mcp.py"
           work="$(mktemp -d)"
           cd "$work"
@@ -137,3 +138,34 @@ jobs:
           if /tmp/cards-venv/bin/cards state init "$work/MED241_L029-L044_merged.txt"; then
             echo "merged source was accepted"; exit 1
           fi
+
+  # The Claude Desktop extension, run the way Claude Desktop runs it: uv inside
+  # the unpacked bundle, with the user's chosen folders as arguments.
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v5
+      - name: Build release assets
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python scripts/build_release_assets.py --out dist
+      - name: Validate the extension manifest
+        run: |
+          mkdir bundle && cd bundle && unzip -q ../dist/ankiplusmcp-*.mcpb
+          npx -y @anthropic-ai/mcpb@2.1.2 validate manifest.json
+      - name: Start the extension as Claude Desktop does
+        run: |
+          work="$(mktemp -d)"; mkdir -p "$work/My Lectures"
+          python scripts/smoke-mcp.py --command uv run --directory "$PWD/bundle" --frozen --quiet server.py --source-root "$work/My Lectures"

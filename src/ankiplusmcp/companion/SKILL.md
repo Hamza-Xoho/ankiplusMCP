@@ -1,0 +1,130 @@
+---
+name: ankiplusmcp
+description: Companion for Anki work with AnkiPlus MCP and an Anki MCP. Use it whenever the user wants flashcards made from a lecture, slides, notes or a diagram; wants existing or AnKing/AnkiHub cards found and unsuspended for a lecture; wants their own cards reviewed, fact-checked or given better backs/Extra sections; or hands over a reviewed batch of card edits to apply. Use it even when they just say "card this", "fix my cards" or "what do I already have for this lecture".
+---
+
+# AnkiPlus companion
+
+The point of every Anki task is durable recall of what the learner actually needs,
+for the least review time. That usually means reusing a good existing card before
+writing a new one, making each card test one clear thing, and putting the
+understanding (the why) on the back where it helps without being needed to answer.
+
+Two servers share the work. **AnkiPlus** handles sources and local artifacts:
+extraction, page images, OCR, figures, occlusion building, draft workspaces,
+mechanical checks, renders and write payloads. It cannot see or change the
+collection. The **Anki MCP** reads, searches and changes the collection. Neither
+imposes a pipeline: choose the tools that fit the request, and use the current
+tool schemas for exact arguments.
+
+These instructions describe judgement, not a procedure. Where they don't cover a
+situation, reason from the goal above and from what the user asked.
+
+## Recognise the job
+
+Requests usually fall into one or more of these. They mix freely (a lecture build
+often includes unsuspensions; a review often ends in an apply), so treat them as
+lenses, not modes.
+
+- **Build from a source.** A lecture, slide range, pasted notes or a topic. Find
+  what the source requires the learner to know, cover it with existing cards where
+  they're suitable, and author only the gaps.
+  Read [selection](references/existing-card-selection.md) before matching existing
+  cards and [card quality](references/card-quality.md) before authoring.
+- **Select existing cards.** "What do I already have for L12?", "unsuspend the
+  AnKing cards for this". See [selection](references/existing-card-selection.md).
+- **Review and improve existing cards.** Fact-check fronts, enrich thin Extras,
+  fix ambiguity or leakage, tidy formatting. See
+  [reviewing cards](references/reviewing-existing-cards.md).
+- **Apply a prepared change set.** Edits that were drafted and reviewed elsewhere
+  (another chat, a JSON file, a handoff note). The reasoning is already done; the
+  job is safe, verified execution. See the apply section of
+  [reviewing cards](references/reviewing-existing-cards.md).
+- **Diagrams.** Identifying structures on an image calls for image occlusion; read
+  [diagrams](references/diagram-cards.md).
+
+If a request doesn't fit any of these, say what you take it to mean and go ahead
+on that reading.
+
+## What stays true across jobs
+
+**The source is the authority for content.** Preserve its terminology, scope,
+qualifications, hedges and units. Don't invent content for a source you couldn't
+read (a cloud-only or scanned file with no text): say so instead. Outside
+knowledge is welcome where it helps understanding, especially on backs, but keep it
+distinguishable from what the source says. When the source, an existing card and
+standard references disagree, surface the disagreement with your confidence
+rather than silently picking one.
+
+**Coverage means what the card actually asks.** Judge the question and its answer
+as a learner sees them. A fact that appears only in Extra, or a keyword that
+matches, is not tested coverage.
+
+**Review history is valuable.** Cards with history are the learner's investment,
+and that history belongs to the question the card asks. Prefer editing in place
+over replacing, and keep cloze numbers stable (renumbering re-maps existing cards
+to different questions). Adding a cloze number creates a new card; removing one
+leaves its card empty. If an edit changes what a card actually asks, its old
+history no longer describes the new question: say so, and let the user choose
+between keeping it, resetting that card, or retiring it. Leave scheduling, decks, tags, suspension state
+and note types alone unless the task is about them. Deleting is a last resort and
+needs an explicit request; suspending and tagging is the usual way to retire a card.
+
+**Respect the user's conventions and shared content.** Follow their tag scheme, note
+types and deck structure. Shared decks (AnKing, AnkiHub-linked notes) are not the
+place for personal edits: propose unsuspending or a personal supplement instead.
+Note IDs and card IDs differ; suspension and unsuspension take card IDs.
+
+**Authorization comes from the user.** Do what they asked. If they asked to see
+changes first, show them and wait; that requirement survives interruptions and
+revisions. A local review, a passing check or a prepared write plan is not
+approval. When the user has authorized writes, don't ask again for each batch.
+
+**Verify by readback.** After writing, re-read what changed and compare it with what
+was intended. A response count or "ok" alone doesn't prove a write. After a timeout
+or ambiguous result, inspect the collection for the exact content before retrying,
+so nothing is duplicated. If Anki is unreachable, you can still draft locally, but
+don't claim anything about the collection.
+
+## Keep the work proportionate
+
+Read the source once per version and come back to specific pages rather than
+re-reading the whole thing. Batch related searches, fetch only the fields needed to
+judge a candidate, and don't dump the collection. If a search stays unmanageably
+broad after a sensible synonym pass, report the uncertain gap instead of widening
+forever. Reviewers, OCR and renders are tools for a named uncertainty, not steps to
+run every time. Zero new cards is a legitimate result; a card count or tier
+percentage is never a target.
+
+Keep a compact record of decisions as you go, so a later turn or a new session can
+resume without redoing work. For builds, a row per requirement works well:
+requirement | source page | existing card IDs | remaining gap or reason excluded.
+For reviews, a before/after per note with a one-line reason.
+
+Stop when each requirement is covered, deliberately excluded or explicitly
+unresolved. If a correction loop isn't converging after a couple of passes, report
+the card as unresolved rather than restarting the batch.
+
+## AnkiPlus mechanics worth knowing
+
+- Workspaces are addressed by explicit ID, and edits need the current revision.
+  Re-read the workspace after a job or artifact-producing call; a `STALE` error
+  means refresh, not bypass.
+- `extract_source`, `export_figures`, `ocr_image` and `render_cards` return jobs:
+  follow `get_job` to a terminal state before using the result.
+- `save_cards` replaces the local card set, so include the cards you meant to keep.
+- `prepare_write` produces payloads; it does not touch Anki. Send them through the
+  Anki MCP and keep the actual responses.
+- Keep snapshots of existing notes (for previews) separate from new-note drafts:
+  their default action is `create`, and sending them would duplicate notes.
+- Mechanical checks catch format problems, not factual errors.
+- `get_guidance` serves optional rubrics. Some carry older house-style rules (fixed
+  quotas, mandatory reviewer panels); take what's useful and ignore the mandates.
+
+## Report
+
+Lead with what happened, then what needs the user. Keep these apart: existing
+cards already active, cards unsuspended, notes edited, new notes and the cards
+they generated, items skipped or held (with why), and anything proposed but not
+executed. Name unresolved gaps and suspected source errors. After writes, remind
+the user to sync Anki.

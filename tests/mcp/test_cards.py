@@ -141,6 +141,7 @@ def test_render_with_system_chrome(tmp_path):
     if not doctor.system_chrome(): pytest.skip('Google Chrome is not installed')
     s=Service(tmp_path/'work',[tmp_path],browser='chrome'); w=s.store.create('cards')['id']
     s.save_cards(w,[card()],0)
-    result=wait(s,w,s.render_cards(w))
+    # A cold start of the system Chrome on a CI runner can take well over the default wait.
+    result=wait(s,w,s.render_cards(w),timeout=90)
     assert s.image_bytes(w,result['sheets'][0]['fronts']).startswith(b'\x89PNG')
     s.close()

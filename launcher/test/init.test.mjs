@@ -4,8 +4,12 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { join } from 'node:path';
 import { repoRoot, runCli, tempDir } from './helpers.mjs';
 import { HOSTS } from '../lib/hosts.mjs';
+import { runtimeBin, runtimeDir } from '../lib/runtime.mjs';
 
-const REF = 'github:Hamza-Xoho/ankiplusMCP#v0.3.0';
+const REF = 'github:Hamza-Xoho/ankiplusMCP#v0.3.1';
+/** The runtime init installs for a test home (the helpers set ANKIPLUSMCP_PY_SPEC=SPEC). */
+const runtimeIn = (home) => runtimeDir({ env: { ANKIPLUSMCP_PY_SPEC: 'SPEC' }, homedir: home, platform: process.platform });
+const binIn = (home) => runtimeBin(runtimeIn(home), process.platform);
 const OTHER = { mcpServers: { other: { type: 'http', url: 'https://example.test/mcp' } } };
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const backups = (dir) => readdirSync(dir).filter((name) => name.includes('.ankiplusmcp-backup-'));
@@ -36,8 +40,9 @@ test('project scope writes the entry, keeps other servers and backs up', () => {
   assert.equal(r.status, 0, r.stderr);
   const data = read(p.file);
   assert.deepEqual(data.mcpServers.other, OTHER.mcpServers.other);
-  assert.equal(data.mcpServers.ankiplusmcp.command, 'npx');
-  assert.deepEqual(data.mcpServers.ankiplusmcp.args.slice(0, 3), ['-y', REF, 'serve']);
+  assert.equal(data.mcpServers.ankiplusmcp.command, binIn(p.home));
+  assert.deepEqual(data.mcpServers.ankiplusmcp.args, ['serve']);
+  assert.ok(existsSync(binIn(p.home)), 'the runtime was installed');
   const kept = backups(p.cwd);
   assert.equal(kept.length, 1);
   assert.equal(readFileSync(join(p.cwd, kept[0]), 'utf8'), original);
@@ -67,7 +72,46 @@ test('existing different entry is refused without force', () => {
   assert.equal(init(p, ['--yes']).status, 3);
   assert.equal(readFileSync(p.file, 'utf8'), before);
   assert.equal(init(p, ['--yes', '--force']).status, 0);
-  assert.equal(read(p.file).mcpServers.ankiplusmcp.command, 'npx');
+  assert.equal(read(p.file).mcpServers.ankiplusmcp.command, binIn(p.home));
+});
+
+test('an entry an earlier init wrote is updated without --force', () => {
+  const p = project(OTHER);
+  assert.equal(init(p, ['--yes']).status, 0);
+  const r = init(p, ['--yes', '--source-root', '/lectures']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(read(p.file).mcpServers.ankiplusmcp.args, ['serve', '--source-root', '/lectures']);
+});
+
+test('a failed install changes no host config', () => {
+  const p = project(OTHER);
+  const before = readFileSync(p.file, 'utf8');
+  const r = init(p, ['--yes'], { FAKE_UV_PIP_EXIT: '1' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /uv pip install exited with 1/);
+  assert.equal(readFileSync(p.file, 'utf8'), before);
+  assert.equal(existsSync(runtimeIn(p.home)), false);
+});
+
+test('init without uv says how to get it and changes nothing', () => {
+  const p = project(OTHER);
+  const before = readFileSync(p.file, 'utf8');
+  const r = init(p, ['--yes'], { ANKIPLUSMCP_UV: '/nonexistent/uv' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /uv was not found/);
+  assert.equal(readFileSync(p.file, 'utf8'), before);
+});
+
+test('claude desktop gets an absolute command, never a bare npx', () => {
+  const home = tempDir();
+  const config = process.platform === 'darwin' ? join(home, 'Library', 'Application Support', 'Claude') : join(home, '.config', 'Claude');
+  mkdirSync(config, { recursive: true });
+  const r = runCli(['init', '--host', 'claude-desktop', '--yes', '--no-warmup', '--source-root', '~/Lectures'], {}, { home, cwd: home });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const entry = read(join(config, 'claude_desktop_config.json')).mcpServers.ankiplusmcp;
+  assert.equal(entry.command, binIn(home));
+  assert.ok(entry.command.startsWith('/'));
+  assert.deepEqual(entry.args, ['serve', '--source-root', join(home, 'Lectures')]);
 });
 
 test('non-JSON config is left alone and the snippet is offered', () => {
@@ -109,7 +153,7 @@ test("command hosts run the host's own command", () => {
   const r = runCli(['init', '--host', 'claude-code', '--scope', 'user', '--yes', '--no-warmup'], { PATH: `${bin}:${process.env.PATH}` }, { home, cwd: home });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'),
-    ['mcp', 'add', '--scope', 'user', '--transport', 'stdio', 'ankiplusmcp', '--', 'npx', '-y', REF, 'serve']);
+    ['mcp', 'add', '--scope', 'user', '--transport', 'stdio', 'ankiplusmcp', '--', binIn(home), 'serve']);
 });
 
 test('uninstall restores the original', () => {
@@ -119,6 +163,21 @@ test('uninstall restores the original', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(read(p.file), OTHER);
   assert.equal(existsSync(join(p.cwd, '.claude', 'skills', 'ankiplusmcp')), false);
+  assert.equal(existsSync(runtimeIn(p.home)), false);
+});
+
+test('uninstalling one host keeps the runtime another host still uses', () => {
+  const p = project(OTHER);
+  init(p, ['--yes']);
+  const config = process.platform === 'darwin' ? join(p.home, 'Library', 'Application Support', 'Claude') : join(p.home, '.config', 'Claude');
+  mkdirSync(config, { recursive: true });
+  assert.equal(runCli(['init', '--host', 'claude-desktop', '--yes', '--no-warmup'], {}, { cwd: p.cwd, home: p.home }).status, 0);
+  const r = runCli(['uninstall', '--yes', '--host', 'claude-code'], {}, { cwd: p.cwd, home: p.home });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /kept \(another host uses it\)/);
+  assert.ok(existsSync(binIn(p.home)));
+  assert.equal(runCli(['uninstall', '--yes'], {}, { cwd: p.cwd, home: p.home }).status, 0);
+  assert.equal(existsSync(runtimeIn(p.home)), false);
 });
 
 test('print emits only the snippet', () => {
@@ -132,11 +191,13 @@ test('print emits only the snippet', () => {
 });
 
 test('claude-desktop config path follows the platform', () => {
-  const entry = { command: 'npx', args: [] };
+  const entry = { command: '/bin/ankiplusmcp', args: [] };
   const mac = HOSTS['claude-desktop'].plan({ scope: 'user', entry, homedir: '/h', platform: 'darwin', env: {}, cwd: '/c' });
   const linux = HOSTS['claude-desktop'].plan({ scope: 'user', entry, homedir: '/h', platform: 'linux', env: {}, cwd: '/c' });
+  const windows = HOSTS['claude-desktop'].plan({ scope: 'user', entry, homedir: '/h', platform: 'win32', env: { APPDATA: '/h/AppData/Roaming' }, cwd: '/c' });
   assert.equal(mac.file, '/h/Library/Application Support/Claude/claude_desktop_config.json');
   assert.equal(linux.file, '/h/.config/Claude/claude_desktop_config.json');
+  assert.equal(windows.file, join('/h/AppData/Roaming', 'Claude', 'claude_desktop_config.json'));
   assert.deepEqual(mac.keyPath, ['mcpServers', 'ankiplusmcp']);
 });
 
@@ -151,5 +212,5 @@ test('hermes is a manual step with a YAML snippet', () => {
   const home = tempDir();
   const r = runCli(['init', '--host', 'hermes', '--yes', '--no-warmup', '--json'], {}, { home, cwd: home });
   assert.equal(r.status, 3);
-  assert.match(JSON.parse(r.stdout).manual, /mcp_servers:\n  ankiplusmcp:\n    command: "npx"/);
+  assert.match(JSON.parse(r.stdout).manual, /mcp_servers:\n  ankiplusmcp:\n    command: ".*\/bin\/ankiplusmcp"/);
 });

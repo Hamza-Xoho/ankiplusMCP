@@ -23,6 +23,13 @@ Limit = Annotated[int, Field(ge=1,le=100)]
 Revision = Annotated[int, Field(ge=0)]
 Ids = list[Annotated[str,Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$')]] | None
 
+COMPANION_REFERENCES=('card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards')
+GUIDANCE_TOPICS=('overview','companion',*COMPANION_REFERENCES,'quality','maintainer','student')
+GuidanceTopic=Literal['overview','companion','card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','quality','maintainer','student']
+COMPANION_NOTE=('<!-- Served by the AnkiPlus MCP. Links to references/<name>.md below are available as '
+                'get_guidance topics with the same name (for example topic "card-quality"). -->\n')
+
+
 class API:
     def __init__(self, service): self.s=service
 
@@ -36,17 +43,20 @@ class API:
         return {'server':'ankiplusmcp','version':importlib.metadata.version('ankiplusmcp'),'transport':'stdio',
                 'anki_connection':'separate_host_dependency','anki_operations':False,
                 'dependencies':dependencies,'tesseract_available':doctor.have('tesseract'),'chromium_available':browser is not None,'browser':browser,
-                'guidance_topics':['overview','quality','maintainer','student'],
+                'guidance_topics':list(GUIDANCE_TOPICS),
                 'source_roots':[str(p) for p in (self.s.store.source_roots or ())],
                 'source_roots_origin':self.s.store.source_roots_origin,
                 'profile':{'name':self.s.profile.name,'note_type':self.s.profile.note_type,'tag_root':self.s.profile.tag_root},
                 'long_operations':'extract_source, ocr_image and render_cards return jobs; use get_job.',
                 'missing_dependency_remedy':doctor.FIXES}
 
-    def get_guidance(self, topic: Literal['overview','quality','maintainer','student']='overview') -> dict:
-        """Read optional workflow examples or card/reviewer guidance. No prescribed tool sequence."""
+    def get_guidance(self, topic: GuidanceTopic='overview') -> dict:
+        """Read card-making guidance. 'companion' is the full AnkiPlus companion skill (read it first for card work if no ankiplusmcp skill is loaded); its references are the other companion topics. No prescribed tool sequence."""
         from cards.review.packets import TEMPLATES
-        if topic=='overview': text=(Path(__file__).parent/'guidance'/'SKILL.md').read_text()
+        here=Path(__file__).parent
+        if topic=='overview': text=(here/'guidance'/'SKILL.md').read_text()
+        elif topic=='companion': text=COMPANION_NOTE+(here/'companion'/'SKILL.md').read_text()
+        elif topic in COMPANION_REFERENCES: text=(here/'companion'/'references'/f'{topic}.md').read_text()
         elif topic=='quality': text=(TEMPLATES/'house-style.md').read_text()
         else: text=(TEMPLATES/topic/'rubric.md').read_text()
         return {'topic':topic,'text':text[:24000],'optional':True}
@@ -215,8 +225,14 @@ async def resolve_roots(server, store):
     store.set_source_roots([fallback] if fallback else [],'cwd' if fallback else 'none')
 
 
+INSTRUCTIONS=('Mechanical helpers for making and improving Anki cards from lecture material: extraction, OCR, image occlusion, '
+              'checks, previews and write payloads. A separate Anki MCP does every collection read and write. '
+              'Before card work, if no ankiplusmcp skill is loaded, read get_guidance topic "companion" for how to choose, '
+              'write and review cards. Choose tools according to the user request; there is no mandatory pipeline.')
+
+
 def create_server(service):
-    server=FastMCP('ankiplusmcp', instructions='Mechanical helper toolkit. Choose tools according to the user request. The official Anki MCP is a separate host dependency for all collection reads/writes. Optional get_guidance explains examples; no mandatory pipeline.')
+    server=FastMCP('ankiplusmcp', instructions=INSTRUCTIONS)
     server._mcp_server.version=importlib.metadata.version('ankiplusmcp')
     read_only={'capabilities','get_guidance','list_workspaces','get_workspace','read_source','search_source','list_figures','get_figure','resolve_target','get_cards','check_cards','prepare_review','get_report','list_artifacts','read_artifact','get_image','get_job'}
     for name,method in inspect.getmembers(API(service),predicate=inspect.ismethod):

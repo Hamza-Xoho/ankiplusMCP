@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ankiplusmcp"
-version = "0.3.0"
+version = "0.3.1"
 requires-python = ">=3.12"
 description = "Independent mechanical MCP helpers for Anki cards and lecture sources"
 readme = "README.md"
@@ -30,4 +30,4 @@ where = ["src"]
 [tool.setuptools.package-data]
 "cards" = ["templates/review/*.md", "templates/review/*/*.md", "assets/coldrecall-cloze/*"]
 "cards.meter" = ["prices.toml"]
-"ankiplusmcp" = ["guidance/*.md"]
+"ankiplusmcp" = ["guidance/*.md", "companion/*.md", "companion/references/*.md"]

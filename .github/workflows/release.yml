@@ -1,0 +1,47 @@
+name: Release
+
+# Push a tag such as v0.3.1 (matching package.json and pyproject.toml) to
+# publish a GitHub Release with everything a student installs from.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v5
+      - name: Tag matches the release metadata
+        run: |
+          python scripts/check_versions.py
+          version="$(node -p "require('./package.json').version")"
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build wheel, npm package, Desktop extension and skill zip
+        run: |
+          python -m pip install --upgrade pip build
+          python -m pip install -e .
+          python -m build --wheel --outdir dist
+          npm pack --pack-destination dist
+          python scripts/build_release_assets.py --out dist
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## " { if (found) exit; found = index($0, v) > 0; next } found' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "AnkiPlus $VERSION" --notes-file notes.md \
+            dist/ankiplusmcp-$VERSION.mcpb dist/ankiplusmcp-skill.zip \
+            dist/ankiplusmcp-$VERSION-py3-none-any.whl dist/ankiplusmcp-$VERSION.tgz

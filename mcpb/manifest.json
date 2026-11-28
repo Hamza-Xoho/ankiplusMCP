@@ -1,0 +1,56 @@
+{
+  "manifest_version": "0.4",
+  "name": "ankiplusmcp",
+  "display_name": "AnkiPlus",
+  "version": "0.3.1",
+  "description": "Turn lecture PDFs and notes into Anki cards you can preview and check before they reach Anki.",
+  "long_description": "AnkiPlus gives Claude tools to read lecture PDFs, find diagrams, read their labels, build image occlusions, check card formatting and show front/back previews. Claude drafts the cards; you approve them.\n\nAnkiPlus only reads the folders you choose and never changes your lecture files. It does not connect to Anki itself: add an Anki MCP (such as the AnkiMCP add-on) so Claude can search your collection and add the cards you approve. Setup guide: https://github.com/Hamza-Xoho/ankiplusMCP#readme",
+  "author": {
+    "name": "Hamza-Xoho",
+    "url": "https://github.com/Hamza-Xoho"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Hamza-Xoho/ankiplusMCP.git"
+  },
+  "homepage": "https://github.com/Hamza-Xoho/ankiplusMCP",
+  "documentation": "https://github.com/Hamza-Xoho/ankiplusMCP/blob/main/docs/students.md",
+  "support": "https://github.com/Hamza-Xoho/ankiplusMCP/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "--frozen",
+        "--quiet",
+        "server.py",
+        "--source-root",
+        "${user_config.lecture_folders}"
+      ]
+    }
+  },
+  "user_config": {
+    "lecture_folders": {
+      "type": "directory",
+      "title": "Lecture folders",
+      "description": "Folders holding your lecture PDFs, slides and notes. AnkiPlus can read files only inside these folders and never changes them.",
+      "multiple": true,
+      "required": true,
+      "default": ["${DOCUMENTS}"]
+    }
+  },
+  "tools_generated": false,
+  "keywords": ["anki", "flashcards", "spaced repetition", "lectures", "medical school", "image occlusion", "study"],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  }
+}

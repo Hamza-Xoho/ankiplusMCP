@@ -1,14 +1,16 @@
-// `init` registers the server in an AI host and installs the skill; `uninstall`
-// reverses exactly what `init` recorded. Every change is shown before it is
+// `init` installs a private copy of the server, registers it in an AI host and
+// installs the skill; `uninstall` reverses exactly what `init` recorded. Every change is shown before it is
 // made, nothing existing is replaced without --force, and with no terminal and
 // no --yes the command stops at once instead of waiting for an answer.
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deleteAt, getAt, readStrictJson, sameValue, setAt, timestamp, writeWithBackup } from './configfile.mjs';
 import { HOSTS, SERVER } from './hosts.mjs';
-import { run, uvArgs } from './serve.mjs';
-import { npxRef, pySpec, VERSION } from './spec.mjs';
+import { run } from './serve.mjs';
+import { npxRef, VERSION } from './spec.mjs';
+import { dataDir, installedRuntime, installRuntime, runtimeBin, runtimeDir } from './runtime.mjs';
 import { findUv, MISSING_UV } from './uv.mjs';
 
 const SKILL_SOURCE = fileURLToPath(new URL('../../skills/ankiplusmcp', import.meta.url));
@@ -40,18 +42,24 @@ function absolute(path, io) {
   return resolve(io.cwd, expanded);
 }
 
-function serverEntry(flags, io) {
-  const args = ['-y', npxRef(io.env), 'serve'];
+function serverFlags(flags, io) {
+  const args = [];
   if (flags['workspace-root']) args.push('--workspace-root', absolute(flags['workspace-root'], io));
   for (const root of flags.sourceRoots) args.push('--source-root', absolute(root, io));
   if (flags.profile) args.push('--profile', flags.profile);
-  return { command: 'npx', args };
+  return args;
 }
 
-function dataDir(io) {
-  if (io.platform === 'darwin') return join(io.homedir, 'Library', 'Application Support', SERVER);
-  return join(io.env.XDG_DATA_HOME || join(io.homedir, '.local', 'share'), SERVER);
+/** Hosts run the installed runtime by absolute path: no PATH lookup, no Node and no network at start. */
+function serverEntry(flags, io) {
+  return { command: runtimeBin(runtimeDir(io), io.platform), args: ['serve', ...serverFlags(flags, io)] };
 }
+
+/** --print gives a portable entry for hosts init does not know; it needs npx on the host's PATH. */
+function portableEntry(flags, io) {
+  return { command: 'npx', args: ['-y', npxRef(io.env), 'serve', ...serverFlags(flags, io)] };
+}
+
 const manifestPath = (io) => join(dataDir(io), 'install-manifest.json');
 
 function readManifest(io) {
@@ -78,17 +86,27 @@ function sameDir(a, b) {
   return sameValue(left, right) && left.every((name) => readFileSync(join(a, name)).equals(readFileSync(join(b, name))));
 }
 
+/** A digest of a folder's file names and contents, to recognise a skill copy init installed earlier. */
+function dirHash(dir) {
+  const hash = createHash('sha256');
+  for (const name of files(dir)) hash.update(name).update('\0').update(readFileSync(join(dir, name))).update('\0');
+  return hash.digest('hex');
+}
+
 const nested = (keyPath, value) => keyPath.reduceRight((inner, key) => ({ [key]: inner }), value);
 const target = (change) => ({
   json: () => `${change.file}  ${change.keyPath.join('.')}`,
   command: () => change.argv.join(' '),
   skill: () => change.to,
+  runtime: () => change.dir,
   manual: () => 'manual step',
 }[change.kind]());
 
-/** Decide what would happen to one change without doing it. */
+/** Decide what would happen to one change without doing it. What an earlier init recorded is ours to replace. */
 function evaluate(change, { force, previous, io }) {
+  const earlier = previous?.find((done) => done.kind === change.kind);
   if (change.kind === 'manual') return { status: 'manual', manual: change.text };
+  if (change.kind === 'runtime') return installedRuntime(io) ? { status: 'unchanged' } : { status: 'planned' };
   if (change.kind === 'json') {
     const read = readStrictJson(change.file);
     if (!read.ok && read.reason === 'not-json') {
@@ -98,19 +116,29 @@ function evaluate(change, { force, previous, io }) {
     const current = read.ok ? getAt(read.data, change.keyPath) : undefined;
     if (current === undefined) return { status: 'planned' };
     if (sameValue(current, change.value)) return { status: 'unchanged' };
-    return force ? { status: 'planned', replaces: true } : { status: 'refused', why: `a different ${SERVER} entry already exists; --force replaces it (a backup is kept)` };
+    if (force || (earlier?.file === change.file && sameValue(current, earlier.value))) return { status: 'planned', replaces: true };
+    return { status: 'refused', why: `a different ${SERVER} entry already exists; --force replaces it (a backup is kept)` };
   }
   if (change.kind === 'command') {
-    if (previous?.some((done) => done.kind === 'command' && sameValue(done.argv, change.argv))) return { status: 'unchanged' };
+    if (earlier && sameValue(earlier.argv, change.argv)) return { status: 'unchanged' };
     if (io.exec(change.exists).status !== 0) return { status: 'planned' };
-    return force ? { status: 'planned', replaces: true } : { status: 'refused', why: `the host already has an ${SERVER} server; --force replaces it` };
+    if (force || earlier) return { status: 'planned', replaces: true };
+    return { status: 'refused', why: `the host already has an ${SERVER} server; --force replaces it` };
   }
   if (!existsSync(change.to)) return { status: 'planned' };
   if (sameDir(change.from, change.to)) return { status: 'unchanged' };
-  return force ? { status: 'planned', replaces: true } : { status: 'refused', why: 'a different copy of the skill is already there; --force replaces it (the old copy is kept beside it)' };
+  if (force || (earlier?.to === change.to && earlier.hash && earlier.hash === dirHash(change.to))) return { status: 'planned', replaces: true };
+  return { status: 'refused', why: 'a different copy of the skill is already there; --force replaces it (the old copy is kept beside it)' };
 }
 
-function apply(change, verdict, io) {
+async function apply(change, verdict, io) {
+  if (change.kind === 'runtime') {
+    const uv = findUv(io.env, io.homedir);
+    if (!uv) throw new Error('uv was not found.');
+    io.err('Installing the AnkiPlus server (the first time downloads about 500 MB and can take a few minutes)...\n');
+    const { dir } = await installRuntime(uv, io);
+    return { kind: 'runtime', dir };
+  }
   if (change.kind === 'json') {
     const read = readStrictJson(change.file);
     const data = read.ok ? read.data : {};
@@ -128,7 +156,7 @@ function apply(change, verdict, io) {
   if (existsSync(change.to)) { backup = `${change.to}.ankiplusmcp-backup-${timestamp()}`; renameSync(change.to, backup); }
   mkdirSync(dirname(change.to), { recursive: true });
   cpSync(change.from, change.to, { recursive: true });
-  return { kind: 'skill', to: change.to, backup };
+  return { kind: 'skill', to: change.to, backup, hash: dirHash(change.to) };
 }
 
 async function confirmed(question, flags, io) {
@@ -136,12 +164,11 @@ async function confirmed(question, flags, io) {
   return ['y', 'yes'].includes((await io.ask(`${question} [y/N] `)).trim().toLowerCase());
 }
 
-/** Start the server once so the first start inside the host is not the slow one, and report what is missing. */
+/** Run the installed server's doctor once and report what is missing. */
 async function warmUp(io, json) {
-  const uv = findUv(io.env, io.homedir);
-  if (!uv) { io.err(MISSING_UV); return { ok: false, reason: 'uv not found' }; }
-  if (!json) io.err('Starting the server once so its first start in the host is quick (this can take a minute)...\n');
-  const result = await run(uv, uvArgs(pySpec(io.env), ['doctor', '--json']), { captureStdout: true });
+  const bin = runtimeBin(runtimeDir(io), io.platform);
+  if (!existsSync(bin)) return { ok: false, reason: 'runtime not installed' };
+  const result = await run(bin, ['doctor', '--json'], { captureStdout: true });
   let doctor = null;
   try { doctor = JSON.parse(result.stdout); } catch { /* it failed before reporting */ }
   if (!json && doctor) {
@@ -168,7 +195,7 @@ export async function initMain(argv, io) {
   try {
     flags = parse(argv, INIT_SWITCHES);
     if (flags.print) {
-      io.out(JSON.stringify({ mcpServers: { [SERVER]: serverEntry(flags, io) } }, null, 2) + '\n');
+      io.out(JSON.stringify({ mcpServers: { [SERVER]: portableEntry(flags, io) } }, null, 2) + '\n');
       return 0;
     }
     host = chooseHost(flags, io);
@@ -192,10 +219,16 @@ export async function initMain(argv, io) {
     return 3;
   }
 
+  if (!findUv(io.env, io.homedir)) {
+    io.err(MISSING_UV);
+    return 2;
+  }
+
   const context = { ...io, scope, entry: serverEntry(flags, io) };
-  const changes = [adapter.plan(context)];
+  const hostChange = adapter.plan(context);
+  const changes = [{ kind: 'runtime', dir: runtimeDir(io) }, hostChange];
   const skillTo = adapter.skillDir(context);
-  if (skillTo && changes[0].kind !== 'manual') changes.push({ kind: 'skill', from: SKILL_SOURCE, to: skillTo });
+  if (skillTo && hostChange.kind !== 'manual') changes.push({ kind: 'skill', from: SKILL_SOURCE, to: skillTo });
 
   const manifest = readManifest(io);
   const sameInstall = (entry) => entry.host === host && entry.scope === scope && (scope !== 'project' || entry.cwd === io.cwd);
@@ -225,9 +258,12 @@ export async function initMain(argv, io) {
   if (pending.length > 0) {
     if (!(await confirmed('Make these changes?', flags, io))) { say('Nothing was changed.\n'); return finish(1); }
     const records = (previous ?? []).filter((done) => !pending.some(([change]) => change.kind === done.kind));
+    if (!records.some((done) => done.kind === 'runtime') && !pending.some(([change]) => change.kind === 'runtime')) {
+      records.push({ kind: 'runtime', dir: runtimeDir(io) }); // installed by an earlier init of another host
+    }
     try {
       for (const [change, verdict, index] of pending) {
-        records.push(apply(change, verdict, io));
+        records.push(await apply(change, verdict, io));
         report[index].status = 'applied';
       }
     } catch (error) {
@@ -244,7 +280,14 @@ export async function initMain(argv, io) {
   return finish(0, flags['no-warmup'] ? null : await warmUp(io, flags.json));
 }
 
-function reverse(done, io, dryRun) {
+function reverse(done, io, dryRun, keep) {
+  if (done.kind === 'runtime') {
+    if (keep.has(done.dir)) return 'kept (another host uses it)';
+    if (!existsSync(done.dir)) return 'gone';
+    if (dryRun) return 'planned';
+    rmSync(done.dir, { recursive: true, force: true });
+    return 'removed';
+  }
   if (done.kind === 'json') {
     const read = readStrictJson(done.file);
     if (!read.ok) return 'gone';
@@ -289,9 +332,13 @@ export async function uninstallMain(argv, io) {
     return 1;
   }
   const report = [];
+  const keep = new Set(manifest.installs.filter((entry) => !chosen.includes(entry))
+    .flatMap((entry) => entry.changes.filter((done) => done.kind === 'runtime').map((done) => done.dir)));
   for (const entry of chosen) {
-    for (const done of entry.changes) {
-      const status = reverse(done, io, flags['dry-run']);
+    // Remove the host entry and skill before the program they point at.
+    const ordered = [...entry.changes.filter((done) => done.kind !== 'runtime'), ...entry.changes.filter((done) => done.kind === 'runtime')];
+    for (const done of ordered) {
+      const status = reverse(done, io, flags['dry-run'], keep);
       report.push({ host: entry.host, kind: done.kind, target: target({ ...done, argv: done.undo ?? done.argv }), status });
       say(`  ${status.padEnd(9)} ${report.at(-1).target}\n`);
     }

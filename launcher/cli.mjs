@@ -7,11 +7,12 @@ import { createInterface } from 'node:readline/promises';
 import { findUv, MISSING_UV } from './lib/uv.mjs';
 import { pySpec, VERSION } from './lib/spec.mjs';
 import { run, uvArgs } from './lib/serve.mjs';
+import { installedRuntime } from './lib/runtime.mjs';
 
 const USAGE = `ankiplusmcp ${VERSION}
 
   npx ankiplusmcp [serve] [flags]   Start the MCP server on stdio (the default).
-  npx ankiplusmcp init [flags]      Register the server in an AI host and install the skill.
+  npx ankiplusmcp init [flags]      Install the server, register it in an AI host and install the skill.
                                     --host claude-code|claude-desktop|codex|opencode|hermes
                                     --scope user|project  --source-root DIR  --workspace-root DIR
                                     --profile NAME  --dry-run  --yes  --force  --print  --json
@@ -26,8 +27,14 @@ Server flags: --workspace-root DIR, --source-root DIR (repeatable), --profile NA
 const env = process.env;
 const uv = () => findUv(env, homedir());
 
-/** Hand a Python subcommand its arguments; without uv, say how to get it. */
-async function python(args, options) {
+/**
+ * Hand a Python subcommand its arguments. doctor and setup use the copy init
+ * installed, so they check what the host actually runs; otherwise uv fetches
+ * this version on the fly. Without either, say how to get uv.
+ */
+async function python(args, options, { preferInstalled = false } = {}) {
+  const installed = preferInstalled ? installedRuntime(io()) : null;
+  if (installed) return run(installed, args, options);
   const found = uv();
   if (!found) { process.stderr.write(MISSING_UV); return { code: 127, stdout: '' }; }
   return run(found, uvArgs(pySpec(env), args), options);
@@ -47,7 +54,7 @@ async function doctor(args) {
     else process.stderr.write(MISSING_UV);
     return 2;
   }
-  const result = await python(['doctor', ...args], { captureStdout: json });
+  const result = await python(['doctor', ...args], { captureStdout: json }, { preferInstalled: true });
   if (json) {
     let parsed = null;
     try { parsed = JSON.parse(result.stdout); } catch { /* the python side failed before reporting */ }
@@ -87,7 +94,7 @@ async function main() {
     case 'init': return (await import('./lib/init.mjs')).initMain(rest, io());
     case 'uninstall': return (await import('./lib/init.mjs')).uninstallMain(rest, io());
     case 'doctor': return doctor(rest);
-    case 'setup': return (await python(['setup', ...rest])).code;
+    case 'setup': return (await python(['setup', ...rest], {}, { preferInstalled: true })).code;
     case '--version': case '-v': return version();
     case '--help': case '-h': case 'help': process.stdout.write(USAGE); return 0;
     case 'serve': return (await python(rest)).code;

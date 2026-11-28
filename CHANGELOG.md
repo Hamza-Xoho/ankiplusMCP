@@ -1,0 +1,47 @@
+# Changelog
+
+Releases are published on the
+[releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
+Claude Desktop extension and the skill zip attached.
+
+## 0.3.1 (unreleased)
+
+Easier, sturdier installs for students.
+
+- **Claude Desktop extension.** Each release attaches `ankiplusmcp-<version>.mcpb`:
+  drag it into Settings → Extensions, pick your lecture folders, done. No
+  Node, uv or terminal needed. Previews are included by default.
+- **`init` installs a private copy of the server** and registers it by
+  absolute path. Hosts start it without Node, without a PATH lookup and
+  without network, so Claude Desktop finds it and it works offline. Previously
+  every start fetched the release from GitHub, and Claude Desktop entries used
+  a bare `npx` that GUI apps often cannot find.
+- **Rerunning `init` upgrades** entries and skill copies an earlier `init`
+  wrote, without `--force`. `uninstall` also removes the private copy (your
+  workspaces stay).
+- **The companion skill now ships inside the server** as `get_guidance`
+  topic `companion` (plus its reference topics), and the server's instructions
+  point hosts without the skill to it. `ankiplusmcp-skill.zip` is attached to
+  each release for upload in Claude's settings.
+- **Homebrew Tesseract is found under Claude Desktop**, which starts servers
+  with a short PATH.
+- `--source-root` accepts several folders after one flag.
+- Claude Desktop's config path on Windows (`%APPDATA%\Claude`) and a Windows
+  data folder; Windows remains untested.
+- New [student guide](docs/students.md) and [Connect Claude to Anki](docs/connect-anki.md).
+- Includes the changes merged after 0.3.0: the Playwright bootstrap fix for
+  `setup`, and the rewritten companion skill (reuse-first card building,
+  reviewing existing cards, applying reviewed edit batches).
+- CI: a flaky preview test now allows for a slow first Chrome start; a new
+  job validates and starts the Desktop extension; a release workflow publishes
+  tagged releases.
+
+## 0.3.0 (2026-11-11)
+
+Speed and core work: lecture text readable while figure labels are still being
+read, an OCR cache, the system Chrome for previews, typed render rows.
+
+## 0.2.0 (2026-11-10)
+
+The npm launcher (`init`, `doctor`, `setup`, `uninstall`) and the
+independent MCP tools.
