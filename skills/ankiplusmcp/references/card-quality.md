@@ -53,9 +53,11 @@ ambiguous reverse cards. This is an illustration, not an Anki payload schema.
 
 ## Make the back useful
 
-The front must be answerable before the back appears. Include only helpful
-material: a short why, a contrast or mnemonic, a relevant figure, then the source
-reference. Use enough explanation to resolve likely confusion; neither a fixed
+The front must be answerable before the back appears. The back is where
+understanding lives: a short why (the mechanism, what the name means, why it
+matters clinically or practically), a contrast or mnemonic, a relevant figure,
+then the source reference. [Reviewing cards](reviewing-existing-cards.md) has more
+on writing Extras. Use enough explanation to resolve likely confusion; neither a fixed
 line limit nor an image on every card improves quality by itself.
 
 For an AnKing-like style, bold the main subject, emphasise meaning-changing
