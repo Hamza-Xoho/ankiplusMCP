@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Student guide
+    url: https://github.com/Hamza-Xoho/ankiplusMCP/blob/main/docs/students.md
+    about: Install steps and common problems
+  - name: Connect Claude to Anki
+    url: https://github.com/Hamza-Xoho/ankiplusMCP/blob/main/docs/connect-anki.md
+    about: When Claude can't see your decks

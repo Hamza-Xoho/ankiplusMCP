@@ -10,6 +10,9 @@ Run `./scripts/check-mcp.sh`; use `python -m ankiplusmcp` for stdio.
 The npm launcher (`npx ankiplusmcp`: serve, init, doctor, setup, uninstall) is in
 `launcher/`, dependency-free; run `npm test`. Keep `package.json` and
 `pyproject.toml` on the same version. Design: `docs/development/specs/2026-11-10-npx-launcher-design.md`.
+After editing `skills/ankiplusmcp/`, run `python scripts/sync_companion.py`
+(the server ships a copy). Releases: see "Distribution and releases" in
+`docs/developer-guide.md`.
 The official Anki MCP is a separate host dependency. Do not add Anki connection,
 proxy or collection mutation code. Keep the host model in control of workflows.
 Use `tests/mcp/` for new MCP tests. Frozen: the contract tests in `.codex/contract.sha256`, `.codex/`, `.agents/`

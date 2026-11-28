@@ -12,7 +12,7 @@ MCP (Model Context Protocol) is how an AI app connects to tools. AnkiPlus is an
 MCP server running locally on your computer. It has no chat interface of its own.
 Use it through a compatible host such as Claude Code, Claude Desktop or Codex.
 
-[Quick start](#quick-start) · [Worked lecture workflow](docs/study-workflow.md) · [All 33 tools](docs/tools.md) · [Setup guide](docs/setup.md) · [Developer guide](docs/developer-guide.md)
+[Quick start](#quick-start) · [Student guide](docs/students.md) · [Worked lecture workflow](docs/study-workflow.md) · [All 33 tools](docs/tools.md) · [Setup guide](docs/setup.md) · [Developer guide](docs/developer-guide.md)
 
 ## What can it help you do?
 
@@ -40,8 +40,8 @@ so your assistant can return to it later.
 | **AnkiPlus MCP** | Do mechanical work: extraction, OCR, masks, validation, previews and payload preparation. |
 | **A separate Anki MCP** | Read your Anki collection and execute additions, updates, media storage or suspension requested through your host. |
 
-AnkiPlus never connects to Anki or changes its collection. Configure the companion
-Anki MCP separately if you want collection access. Source extraction, local card
+AnkiPlus never connects to Anki or changes its collection. For collection access,
+[connect an Anki MCP](docs/connect-anki.md) as well. Source extraction, local card
 checks and payload preparation can run without an Anki connection. You can also
 use the generated text import files through Anki's import interface.
 
@@ -52,58 +52,41 @@ that a fact is correct.
 
 ## Quick start
 
-### 1. Install the prerequisites
+**Students: follow the [student guide](docs/students.md).** It takes about 15
+minutes and needs no coding. In short:
 
-You need **Node.js 18+**, **uv**, and an AI host that supports local stdio MCP
-servers. uv manages Python and the server dependencies. macOS and Linux are
-supported; Windows is untested.
+1. **Claude Desktop:** download `ankiplusmcp-<version>.mcpb` from the
+   [latest release](https://github.com/Hamza-Xoho/ankiplusMCP/releases/latest),
+   drag it into **Settings → Extensions**, and choose your lecture folders.
+   Claude Desktop installs everything else on first start (about 500 MB).
+2. **Claude Code:** with [Node.js](https://nodejs.org/) 18+ and
+   [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run
 
-- [Install Node.js](https://nodejs.org/)
-- [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
+   ```sh
+   npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 init --host claude-code --source-root ~/Lectures
+   ```
 
-Tesseract is needed for OCR, and a browser is needed for previews. You can add
-those when you need them; other tools work without them.
+   `init` shows its changes first, installs a private copy of the server, and
+   registers it with an absolute path, so it starts quickly and works offline.
+   It also installs the companion skill. `--host` also accepts
+   `claude-desktop`, `codex`, `opencode` and `hermes`; see
+   [setup](docs/setup.md#install-and-register).
+3. **Connect Anki** with a second connector: [Connect Claude to Anki](docs/connect-anki.md).
+4. **Give Claude a study task:**
 
-### 2. Register AnkiPlus in your host
+   > Use AnkiPlus to read `cell-biology.pdf` in my lecture folder. Start with
+   > slides 2–8, draft a small set of cloze cards using only those slides,
+   > include slide references, and show me front/back previews before
+   > preparing anything for Anki.
 
-Replace `/absolute/lectures` with the folder containing your study material:
+Your assistant calls the tools; you do not type MCP requests yourself. Only
+files inside your lecture folders can be read, and originals are never changed.
+The assistant still receives the tool results, so its provider's data handling
+applies to material you share with it.
 
-```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.0 init --host claude-code --source-root /absolute/lectures
-```
-
-Change `--host` to `claude-desktop`, `codex`, `opencode` or `hermes` as appropriate.
-`init` shows the proposed changes, backs up configuration files it edits, and
-installs the optional companion skill where supported. Hermes prints a manual
-configuration step. The first start downloads dependencies and may take a minute
-or more. Restart or reconnect your host after registration.
-
-For another host, use `init --print` to get a configuration snippet.
-See [host-specific setup and options](docs/setup.md#install-and-register).
-
-### 3. Check optional features
-
-```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.0 doctor
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.0 setup
-```
-
-`doctor` reports missing prerequisites. `setup` offers to download Chromium for
-previews; an installed Google Chrome can also be used. For OCR, install
-Tesseract (`brew install tesseract` on macOS, or
-`sudo apt-get install -y tesseract-ocr` on Ubuntu/Debian).
-
-### 4. Give your assistant a study task
-
-> Use AnkiPlus to read `/absolute/lectures/cell-biology.pdf`. Start with slides
-> 2–8, draft a small set of cloze cards using only those slides, include slide
-> references, and show me front/back previews before preparing anything for Anki.
-
-Your assistant calls the tools; you do not need to type MCP requests yourself.
-Only files under configured source roots can be read. Requested sources are
-copied into local workspaces; originals are never changed. The assistant still
-receives the tool results, so its provider's data handling applies to material
-you share with it.
+OCR on diagram labels needs [Tesseract](docs/students.md#5-optional-extras);
+previews use Google Chrome or a Chromium that `npx … setup` downloads. Check
+what is missing with `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor`.
 
 ## Study with it
 
@@ -200,12 +183,14 @@ and rendering operations return jobs; the assistant checks `get_job` for results
 
 ## Configuration and help
 
+- [Student guide](docs/students.md): install in Claude Desktop or Claude Code, connect Anki and troubleshoot.
+- [Connect Claude to Anki](docs/connect-anki.md): the second connector that reads and changes your collection.
 - [Documentation index](docs/README.md): current public guides, legacy usage and development records, grouped by audience.
 - [Worked study workflow](docs/study-workflow.md): reuse existing cards, draft gaps, improve backs, review and approve the handoff to Anki.
 - [Setup and troubleshooting](docs/setup.md): host registration, browser choice, source folders, workspace location and unattended commands.
 - [Profiles](docs/setup.md#profiles): standard Anki `Cloze` defaults or the optional `ColdRecall Cloze` conventions.
 - [Developer guide](docs/developer-guide.md): architecture, tool internals, development, testing and the optional stdio container.
-- [Companion skill](skills/ankiplusmcp/SKILL.md): optional instructions your host can use for study tasks.
+- [Companion skill](skills/ankiplusmcp/SKILL.md): how Claude should choose, write and review cards. `init` installs it where the host supports skills; every host can also read it from the server with `get_guidance` topic `companion`.
 
 AnkiPlus speaks MCP over stdio, opens no port and requires no model API key of
 its own. Current limits include 500 PDF pages, 500 saved cards per workspace,

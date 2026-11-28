@@ -75,15 +75,20 @@ It does not test a live Anki connection. No workspace is required.
 
 ### get_guidance
 
-**Use it to:** give the assistant optional workflow examples or a review rubric.
+**Use it to:** give the assistant the companion skill, workflow examples or a review rubric.
+The server's instructions tell hosts without the `ankiplusmcp` skill to read `companion` before card work.
 
-**Inputs:** `topic`: `overview` (default), `quality`, `maintainer` or `student`.
+**Inputs:** `topic`: `overview` (default); `companion` (the full [companion skill](../skills/ankiplusmcp/SKILL.md))
+and its references `card-quality`, `existing-card-selection`, `reviewing-existing-cards` and `diagram-cards`;
+or the legacy `quality`, `maintainer` and `student` rubrics.
 **Returns:** topic, bounded guidance text and `optional: true`.
 
-**Example:** `get_guidance {"topic":"student"}`.
+**Example:** `get_guidance {"topic":"companion"}`.
 
 **Implementation:** [API.get_guidance](../src/ankiplusmcp/server.py) loads the packaged
-[overview](../src/ankiplusmcp/guidance/SKILL.md), or house-style/reviewer Markdown
+[overview](../src/ankiplusmcp/guidance/SKILL.md), the packaged copy of the companion skill
+(`src/ankiplusmcp/companion/`, kept identical to `skills/ankiplusmcp/` by
+`scripts/sync_companion.py` and checked by `scripts/check_versions.py`), or house-style/reviewer Markdown
 from [cards/templates/review](../src/cards/templates/review). It starts no reviewer
 and imposes no sequence. No workspace is required.
 

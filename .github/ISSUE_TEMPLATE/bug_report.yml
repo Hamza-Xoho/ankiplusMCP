@@ -1,0 +1,31 @@
+name: Something isn't working
+description: Install trouble, a tool error or a wrong result
+labels: [bug]
+body:
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where do you use AnkiPlus?
+      options: [Claude Desktop (extension), Claude Desktop (init), Claude Code, Other]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer and AnkiPlus version
+      placeholder: e.g. MacBook Air M2, macOS 15, AnkiPlus 0.3.1
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include what you asked Claude and any error message. Leave out private lecture content.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Doctor output (Claude Code or init installs)
+      description: Output of `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor`
+      render: text

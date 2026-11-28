@@ -324,6 +324,41 @@ See the [verification record](development/verification.md) for dated results and
 Do not interpret historical evidence as a claim that live Anki, every host UI,
 Windows or all private-fixture cases have been tested.
 
+## Distribution and releases
+
+Students install from a GitHub Release, never from a branch:
+
+| Asset | Who it is for | Built by |
+| --- | --- | --- |
+| `ankiplusmcp-<v>.mcpb` | Claude Desktop: double-click install, folder picker, host-managed uv | `scripts/build_release_assets.py` from `mcpb/` |
+| `ankiplusmcp-skill.zip` | Hosts where `init` cannot place the skill (upload in Claude's settings) | same script |
+| wheel and npm tarball | Reproducible installs and `ANKIPLUSMCP_PY_SPEC` | `python -m build`, `npm pack` |
+
+`init` installs a private virtual environment per version under the launcher's
+data folder (`launcher/lib/runtime.mjs`) and registers its `ankiplusmcp`
+binary by absolute path, so hosts start it without Node, PATH or network.
+`npx … serve` still works for entries written by older versions.
+
+The companion skill has one source, `skills/ankiplusmcp/`. The server ships a
+copy in `src/ankiplusmcp/companion/` for `get_guidance` topic `companion`;
+run `python scripts/sync_companion.py` after editing the skill.
+`scripts/check_versions.py` (run in CI) fails while the copy differs or while
+`package.json`, `pyproject.toml` and `mcpb/manifest.json` disagree.
+
+To release:
+
+1. Bump the version in `package.json`, `pyproject.toml` and
+   `mcpb/manifest.json`, run `uv lock`, and replace the version in the
+   README, `docs/students.md`, `docs/setup.md` and the version tests.
+2. Add a `## <version>` section to `CHANGELOG.md`.
+3. Merge, then tag the merge commit `v<version>` and push the tag.
+   `.github/workflows/release.yml` checks the tag against the metadata and
+   publishes the release with the four assets above and the changelog notes.
+
+The CI `bundle` job validates the extension manifest with the official `mcpb`
+CLI and starts the bundle exactly as Claude Desktop does
+(`uv run --directory <bundle> --frozen server.py --source-root …`).
+
 ## Optional stdio container
 
 This container is an MCP transport, not a website. It exposes no port and needs
