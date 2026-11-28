@@ -1,5 +1,12 @@
 # Anki card workspace
 
+> **Scope.** These instructions set this checkout up as a card workspace for the
+> legacy `/anki2` pipeline (the `cards` CLI), and frozen contract tests check
+> them. They are not needed to use AnkiPlus MCP: students should follow
+> [docs/students.md](docs/students.md). If you are developing AnkiPlus MCP,
+> [AGENTS.md](AGENTS.md) is your guide; the card-making rules below do not apply
+> to that work.
+
 This folder is where cards are made and maintained with `/anki2` (`.claude/skills/anki2/SKILL.md`) for BUILD and resume. HARVEST and REPAIR stay on `/anki`.
 Anki runs locally with the AnkiMCP add-on (MCP server `anki`, http://127.0.0.1:3141/). Note type for own cards: `ColdRecall Cloze` (fields Text, Extra).
 
