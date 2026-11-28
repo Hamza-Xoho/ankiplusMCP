@@ -23,3 +23,7 @@ workspaces/
 node_modules/
 *.tgz
 .claude/worktrees/
+
+# Personal card-workspace setup (legacy /anki2): keep it local, never in the repo.
+CLAUDE.local.md
+.mcp.json

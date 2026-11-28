@@ -216,7 +216,13 @@ def test_fr9_house_style_only_in_phase_file():
 
 
 def test_runtime_claude_routes_and_gate():
-    text = (ROOT / 'CLAUDE.md').read_text()
+    # The card-workspace rules are the owner's personal setup, kept out of the
+    # public repository as a gitignored CLAUDE.local.md (owner's decision,
+    # 2026-11-29). Check them where that file exists.
+    local = ROOT / 'CLAUDE.local.md'
+    if not local.exists():
+        pytest.skip('personal card-workspace CLAUDE.local.md is not in this checkout')
+    text = local.read_text()
     assert 'Writes happen without asking once `cards gate` passes (ADR-9)' in text
     assert '/anki2' in text and '.claude/skills/anki2/SKILL.md' in text
     assert 'wait for "yes"' not in text and 'act after "yes"' not in text and 'write after "yes"' not in text
