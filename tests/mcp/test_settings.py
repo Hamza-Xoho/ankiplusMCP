@@ -44,3 +44,13 @@ def test_load_browser(tmp_path, monkeypatch):
     for bad in ('firefox', 'relative/chrome', str(tmp_path/'missing')):
         with pytest.raises(ValueError): settings.load_browser(bad, None, {})
     assert settings.load_profile(None, cfg, {}).name == 'default'   # the key is accepted
+
+
+def test_tool_path_adds_missing_package_manager_folders():
+    from ankiplusmcp import settings
+    env = {'PATH': '/usr/bin:/bin'}
+    added = settings.extend_tool_path(env, 'darwin', exists=lambda d: d in {'/opt/homebrew/bin', '/usr/local/bin'})
+    assert added == ['/opt/homebrew/bin', '/usr/local/bin']
+    assert env['PATH'] == '/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin'
+    assert settings.extend_tool_path(env, 'darwin', exists=lambda d: True) == ['/opt/local/bin']
+    assert settings.extend_tool_path({'PATH': ''}, 'plan9') == []

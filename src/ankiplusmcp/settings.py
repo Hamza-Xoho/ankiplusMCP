@@ -9,6 +9,27 @@ APP = 'ankiplusmcp'
 SOURCE_ROOTS_ENV = 'ANKIPLUS_SOURCE_ROOTS'
 
 
+# Where package managers put command-line tools such as tesseract. Desktop hosts
+# (Claude Desktop) start servers with a short PATH that often leaves these out,
+# so a Homebrew Tesseract would look missing.
+TOOL_DIRS = {
+    'darwin': ('/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin'),
+    'linux': ('/usr/local/bin', '/usr/bin'),
+    'win32': (r'C:\Program Files\Tesseract-OCR', r'C:\Program Files (x86)\Tesseract-OCR'),
+}
+
+
+def extend_tool_path(env, platform=None, exists=os.path.isdir):
+    """Append the usual tool folders that exist and are missing to env['PATH']. Returns the folders added."""
+    import sys
+    dirs = TOOL_DIRS.get(platform or sys.platform, ())
+    current = [p for p in env.get('PATH', '').split(os.pathsep) if p]
+    added = [d for d in dirs if d not in current and exists(d)]
+    if added:
+        env['PATH'] = os.pathsep.join(current + added)
+    return added
+
+
 def default_workspace_root() -> Path:
     """Per-user data directory; never the working directory, which the host chooses."""
     return platformdirs.user_data_path(APP) / 'workspaces'
