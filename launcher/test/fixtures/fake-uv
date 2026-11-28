@@ -1,8 +1,26 @@
 #!/bin/sh
 # Test double for `uv`: records its arguments and plays back what the test asks for.
+# `uv venv ... DIR` creates DIR/bin/ankiplusmcp, a stub server that answers
+# --version and `doctor --json`, so init can install and check a runtime.
 if [ -n "${FAKE_UV_LOG:-}" ]; then
   for a in "$@"; do printf '%s\n' "$a" >> "$FAKE_UV_LOG"; done
 fi
+if [ "${1:-}" = "venv" ]; then
+  for a in "$@"; do dir="$a"; done
+  mkdir -p "$dir/bin"
+  cat > "$dir/bin/ankiplusmcp" <<'STUB'
+#!/bin/sh
+if [ -n "${FAKE_SERVER_LOG:-}" ]; then printf '%s\n' "$*" >> "$FAKE_SERVER_LOG"; fi
+case "${1:-}" in
+  --version) echo "ankiplusmcp 0.0.0-stub" ;;
+  doctor) echo '{"checks":[]}' ;;
+esac
+exit 0
+STUB
+  chmod +x "$dir/bin/ankiplusmcp"
+  exit 0
+fi
+if [ "${1:-}" = "pip" ]; then exit "${FAKE_UV_PIP_EXIT:-0}"; fi
 if [ -n "${FAKE_UV_STDOUT:-}" ]; then printf '%s' "$FAKE_UV_STDOUT"; fi
 if [ -n "${FAKE_UV_STDERR:-}" ]; then printf '%s' "$FAKE_UV_STDERR" >&2; fi
 exit "${FAKE_UV_EXIT:-0}"
