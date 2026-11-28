@@ -1,5 +1,13 @@
-"""Measured v1 OCR: threshold 128, upscale 2x, four PSM modes."""
+"""Measured v1 OCR: threshold 128, upscale 2x, four PSM modes.
+
+Two engines sit behind one switch, ANKIPLUSMCP_OCR_BACKEND:
+  tesseract   (default) the system `tesseract` program, four PSM passes.
+  ocria-nano  LlamaIndex's OCRia-nano-1 via the `liteparse` package
+              (`pip install liteparse`, then `lit models pull ocria-nano` once).
+Both return the same word dicts, so every step after `_words` is shared.
+"""
 from collections import defaultdict
+import os
 
 PSM_MODES = [11, 6, 12, 4]
 CACHE_LIMIT = 2000
@@ -16,6 +24,78 @@ def _binarise(img, threshold=128, scale=2):
 
 
 binarise = _binarise
+
+BACKENDS = ('tesseract', 'ocria-nano')
+
+
+def backend():
+    """The OCR engine named by ANKIPLUSMCP_OCR_BACKEND; tesseract when unset."""
+    name = os.environ.get('ANKIPLUSMCP_OCR_BACKEND', '').strip().lower() or 'tesseract'
+    if name not in BACKENDS:
+        from ..common.errors import CardsError
+        raise CardsError('E24', f'OCR: field ANKIPLUSMCP_OCR_BACKEND={name!r} unknown',
+                         'set it to tesseract or ocria-nano')
+    return name
+
+
+_PARSER = []
+
+
+def _ocria_parser():
+    """One LiteParse instance per process (model load is the slow part)."""
+    if not _PARSER:
+        try:
+            from liteparse import LiteParse
+        except ImportError as exc:
+            from ..common.errors import CardsError
+            raise CardsError('E24', 'OCR: field liteparse not installed',
+                             'pip install liteparse, then run `lit models pull ocria-nano`') from exc
+        _PARSER.append(LiteParse(ocr_backend='ocria-nano', output_format='json', emit_word_boxes=True,
+                                 num_workers=1, quiet=True, ocr_failure_fatal=False))
+    return _PARSER[0]
+
+
+def _ocria_words(im, min_conf, min_len):
+    """OCRia-nano word boxes in `im` pixels, shaped like `_words` output (conf 0-100).
+
+    The image is wrapped as a one-page PDF at 72 dpi, so LiteParse's 72-dpi viewport
+    coordinates are exactly image pixels. Each TextItem is a line; its words share a line_id."""
+    import io
+    buffer = io.BytesIO()
+    im.convert('RGB').save(buffer, format='PDF', resolution=72.0)
+    try:
+        result = _ocria_parser().parse(buffer.getvalue())
+    except Exception as exc:
+        from ..common.errors import CardsError
+        raise CardsError('E24', f'OCR: field ocria-nano failed: {exc}',
+                         'run `lit models pull ocria-nano` and retry extraction') from exc
+    out = []
+    page = result.pages[0] if result.pages else None
+    if page is None:
+        return out
+    sx = im.width / page.width if page.width else 1.0
+    sy = im.height / page.height if page.height else 1.0
+    for i, item in enumerate(page.text_items):
+        conf = 100.0 * (item.confidence if item.confidence is not None else 1.0)
+        if conf < min_conf:
+            continue
+        boxes = item.words or [item]
+        for w in boxes:
+            t = w.text.strip()
+            if not t or len(t) < min_len:
+                continue
+            out.append({"text": t, "conf": conf,
+                        "left": int(round(w.x * sx)), "top": int(round(w.y * sy)),
+                        "width": int(round(w.width * sx)), "height": int(round(w.height * sy)),
+                        "line_id": (0, 0, i)})
+    return out
+
+
+def page_words(image, min_conf=20, min_len=1):
+    """All words of a whole scanned page (no label filtering), for pdf.py."""
+    if backend() == 'ocria-nano':
+        return _ocria_words(image, min_conf, min_len)
+    return _words(_binarise(image), 6, min_conf, min_len)
 
 
 def _words(im, psm, min_conf, min_len, encoded=None):
@@ -196,8 +276,18 @@ def extract(path, min_conf=20, min_len=2, pad=0.004, group=True):
     buffer = io.BytesIO()
     binim.save(buffer, format="TIFF", compression="raw")
     encoded = buffer.getvalue()
-    best, best_score = [], -1
-    for psm in PSM_MODES:
+    best, best_score, best_psm = [], -1, None
+    if backend() == 'ocria-nano':
+        # One neural pass on the original colour image, boxes scaled to the binarised size
+        # so the shared filters below see the same geometry as with Tesseract.
+        ws = _ocria_words(img, min_conf, min_len)
+        fx, fy = SW / W, SH / H
+        for w in ws:
+            w["left"] = int(w["left"] * fx); w["top"] = int(w["top"] * fy)
+            w["width"] = int(w["width"] * fx); w["height"] = int(w["height"] * fy)
+        best = [m for m in merge_line_words(ws) if any(c.isalpha() for c in m["text"])]
+        best_psm = 'ocria-nano'
+    for psm in (PSM_MODES if best_psm is None else ()):
         ws = _words(binim, psm, min_conf, min_len, encoded)
         merged = merge_line_words(ws)
         # score: prefer more distinct alphabetic labels, then higher mean conf
@@ -287,14 +377,26 @@ def code_digest():
     return _DIGEST[0]
 
 
+def engine_version():
+    """Version string of the active OCR engine; 'unknown' when it cannot be determined."""
+    if backend() == 'ocria-nano':
+        try:
+            from liteparse import models
+            found = [m for m in models.list() if m.name.startswith('ocria-nano') and m.complete]
+            return f'ocria-nano {found[0].version}' if found else 'unknown'
+        except Exception:
+            return 'unknown'
+    return tesseract_version()
+
+
 def _cache_key():
     import hashlib
-    return hashlib.sha256(repr((tesseract_version(), code_digest())).encode()).hexdigest()[:16]
+    return hashlib.sha256(repr((backend(), engine_version(), code_digest())).encode()).hexdigest()[:16]
 
 
 def cached_extract(path, cache_dir):
     """`extract(path)`, remembered in `cache_dir` by image content and OCR settings."""
-    if cache_dir is None or tesseract_version() == 'unknown':
+    if cache_dir is None or engine_version() == 'unknown':
         return extract(path)
     import hashlib
     import json
