@@ -104,10 +104,16 @@ def test_estimate_from_unparsed_pages_and_rates(tmp_path, books_dir):
             r["chapters"] = [{"n": 1, "title": "A", "pdf_start": 1, "pdf_end": 3600, "state": "mapped"}]
             r["needs_parse"] = [1, 2, 3]
             r["status"] = "mapped"
-        state["rates"] = {"layer": 1.0, "layer_pages": 10, "ocr": 3600.0, "ocr_pages": 1}
+        state["rates"] = {"layer": 1.0, "layer_pages": 10, "ocr": 20.0, "ocr_pages": 1}
     st = lib.status()
-    # 3 books x (3597 text pages x 1 s + 3 OCR pages x 3600 s) = 3 x 14397 s = 12 h
-    assert st["estimate"] == "about 12 hours"
+    # 3 books x (3597 text pages x 1 s + 3 OCR pages x 20 s) = 3 x 3657 s = 3 h
+    assert st["estimate"] == "about 3 hours"
+    with lib.catalog.update() as state:  # a stalled sample (189 s a page) is not believed
+        state["rates"] = {"layer": 0.0, "layer_pages": 10, "ocr": 189.3, "ocr_pages": 1}
+        for r in state["books"].values():
+            r["needs_parse"] = list(range(1, 1801))
+    # 3 books x 1800 OCR pages x the 2 s default = 3 h, not 3 x 1800 x 189 s = 284 h
+    assert lib.status()["estimate"] == "about 3 hours"
     with lib.catalog.update() as state:
         for r in state["books"].values():
             r["chapters"][0]["state"] = "parsed"

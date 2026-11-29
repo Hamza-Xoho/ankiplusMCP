@@ -74,6 +74,7 @@ def _next(offset: int, limit: int, total: int):
 
 DEFAULT_TEXT_SECONDS = 0.05
 DEFAULT_OCR_SECONDS = 2.0
+MAX_RATE_SECONDS = 30.0  # a stored rate above this per page came from a stall; parse.py no longer records one
 
 
 class Library:
@@ -415,7 +416,7 @@ class Library:
         def rate(kind: str, default: float) -> float:
             value = rates.get(kind)
             measured = isinstance(value, (int, float)) and rates.get(f"{kind}_pages", 0) > 0
-            return float(value) if measured else default
+            return float(value) if measured and value <= MAX_RATE_SECONDS else default
         text_rate = rate("layer", DEFAULT_TEXT_SECONDS)
         ocr_rate = rate("ocr", DEFAULT_OCR_SECONDS)
         seconds, any_left = 0.0, False

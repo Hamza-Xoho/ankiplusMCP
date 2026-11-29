@@ -65,6 +65,11 @@ def _chapter(rec: dict | None, n: int) -> dict | None:
     return next((c for c in rec.get("chapters", []) if c["n"] == n), None)
 
 
+# A page slower than this is a stall (model load, a Drive read, a throttled process), not a rate.
+MAX_SAMPLE_SECONDS = 30.0
+_warm: set[int] = set()  # OCR engines that already loaded their model in this process
+
+
 def _average(rates: dict, kind: str, seconds: float, pages: int) -> None:
     if pages <= 0:
         return
@@ -143,10 +148,14 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
                     doc = (library._open or pymupdf.open)(rec["path"])
                 except PermissionError:
                     return _denied(library, key, rec)
+            cold = ocr is default_ocr and id(ocr) not in _warm
             text = strip_page_number_lines((ocr(doc[p - 1]) or "").strip())
+            _warm.add(id(ocr))
             rows.append((p, "ocr", text))
-            spent["ocr"][0] += time.monotonic() - t0
-            spent["ocr"][1] += 1
+            took = time.monotonic() - t0
+            if not cold and took <= MAX_SAMPLE_SECONDS:  # the first page also loads the model
+                spent["ocr"][0] += took
+                spent["ocr"][1] += 1
     finally:
         if doc is not None:
             doc.close()

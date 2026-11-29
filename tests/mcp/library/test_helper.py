@@ -88,11 +88,11 @@ def test_install_writes_plist_and_bootstraps(tmp_path):
     assert plist == tmp_path / "Library" / "LaunchAgents" / "com.ankiplusmcp.library.plist"
     data = plistlib.loads(plist.read_bytes())
     script = root / "helper" / "run.sh"
-    assert data["ProcessType"] == "Background"
+    assert data["ProcessType"] == "Standard"  # "Background" throttles OCR ~100x on Apple Silicon
     assert data["Label"] == helper.LABEL == "com.ankiplusmcp.library"
     assert data["ProgramArguments"] == ["/bin/sh", str(script)]
     assert data["StartInterval"] == 1800 and data["RunAtLoad"] is False
-    assert data["LowPriorityIO"] is True and data["Nice"] == 10
+    assert "LowPriorityIO" not in data and data["Nice"] == 5
     assert data["StandardOutPath"] == data["StandardErrorPath"] == str(root / "helper" / "worker.log")
     text = script.read_text()
     assert "/opt/py/bin/python3" in text and "library-worker --library-root" in text and str(root) in text

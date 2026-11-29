@@ -327,3 +327,29 @@ def test_estimate_uses_a_measured_zero_rate(blank_lib, monkeypatch):
     mapped = [r for r in state["books"].values() if r["status"] == "mapped"]
     lib._estimate(state, mapped)
     assert seen[-1] == pytest.approx(2 * 1.0)  # pages 2-3 need OCR; text pages cost what was measured: 0
+
+
+def test_stalled_and_model_loading_ocr_pages_are_not_timed(blank_lib, monkeypatch):
+    import ankiplusmcp.library.parse as parse_mod
+    lib, bid = blank_lib
+    clock = iter(range(0, 10_000, 100))  # every page appears to take 100 s
+    monkeypatch.setattr(parse_mod.time, "monotonic", lambda: next(clock))
+    assert parse_chapter(lib, bid, 1, ocr=lambda page: "Constrictor muscles of the wall")
+    rates = lib.catalog.load()["rates"]
+    assert rates.get("ocr_pages", 0) == 0  # pages were parsed but no stalled rate was stored
+
+
+
+def test_the_model_loading_first_ocr_page_is_not_timed(blank_lib, monkeypatch):
+    import ankiplusmcp.library.parse as parse_mod
+    lib, bid = blank_lib
+    calls = []
+
+    def fake_default(page):
+        calls.append(1)
+        return "Constrictor muscles of the wall"
+    monkeypatch.setattr(parse_mod, "_warm", set())
+    monkeypatch.setattr(parse_mod, "default_ocr", fake_default)
+    assert parse_chapter(lib, bid, 1, ocr=fake_default)
+    rates = lib.catalog.load()["rates"]
+    assert len(calls) == 2 and rates["ocr_pages"] == 1  # page 2 loaded the model; only page 3 is timed

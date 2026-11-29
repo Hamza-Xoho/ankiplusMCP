@@ -100,9 +100,10 @@ def render_plist(script: Path, log: Path) -> bytes:
         "ProgramArguments": ["/bin/sh", str(script)],
         "StartInterval": START_INTERVAL,
         "RunAtLoad": False,
-        "ProcessType": "Background",
-        "LowPriorityIO": True,
-        "Nice": 10,
+        # Not "Background": on Apple Silicon that confines the job to throttled efficiency cores and made
+        # OCR ~100x slower on a real Mac. It only runs at night on mains power; a mild nice is enough.
+        "ProcessType": "Standard",
+        "Nice": 5,
         "StandardOutPath": str(log),
         "StandardErrorPath": str(log),
     })
