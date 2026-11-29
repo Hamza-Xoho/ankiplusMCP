@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import tomllib
 import platformdirs
@@ -132,9 +133,16 @@ def load_browser(browser_flag, config_path, env) -> str:
     return _valid_browser(data['browser'], str(path)) if 'browser' in data else 'auto'
 
 
+_HOST_PLACEHOLDER = re.compile(r'^\$\{.*\}$')
+
+
 def configured_books_folders(flags, env):
-    """Books folders from --books flags (which win) or the environment; empty entries are dropped."""
-    entries = [p for p in (flags or []) if p] or [p for p in env.get(BOOKS_ENV, '').split(os.pathsep) if p]
+    """Books folders from --books flags (which win) or the environment; empty entries are dropped, and so
+    are unexpanded host placeholders such as `${user_config.books_folders}` (Claude Desktop passes one
+    when the optional Books folder field is left empty)."""
+    def keep(p):
+        return bool(p) and not _HOST_PLACEHOLDER.match(p.strip())
+    entries = [p for p in (flags or []) if keep(p)] or [p for p in env.get(BOOKS_ENV, '').split(os.pathsep) if keep(p)]
     return [Path(p) for p in entries]
 
 

@@ -83,7 +83,7 @@ class API:
 
     def library_map(self, book: Annotated[str,Field(min_length=1,max_length=200)], section: Annotated[str,Field(max_length=40)] | None=None,
                     depth: Annotated[int,Field(ge=1,le=4)]=2, offset: Offset=0,
-                    limit: Annotated[int,Field(ge=1,le=300)]=100) -> dict:
+                    limit: Annotated[int,Field(ge=1,le=200)]=100) -> dict:
         """Read a book's heading tree (book id or title fragment), or the subtree of one heading id, with PDF and printed pages and parse state. depth counts heading levels: for the whole book, 1 = top-level chapters only, 2 = chapters and their sections; with a section, the section itself plus up to depth levels below it. Paginated; use next_offset."""
         self.s.library.refresh()
         return self._flag_setup(self.s.library.map(book,section,depth,offset,limit))

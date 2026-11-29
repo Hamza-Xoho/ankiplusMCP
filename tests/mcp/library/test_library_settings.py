@@ -78,3 +78,11 @@ def test_corrupt_settings_file_does_not_block_setup_or_leak_a_path(tmp_path):
     with pytest.raises(ValueError) as err:
         settings.save_library_settings(p, study_mode='sometimes')
     assert str(tmp_path) not in str(err.value)
+
+
+def test_unexpanded_host_placeholder_is_not_a_books_folder(tmp_path):
+    assert settings.configured_books_folders(['${user_config.books_folders}'], {}) == []
+    env = {'ANKIPLUS_BOOKS_FOLDERS': os.pathsep.join(['${user_config.books_folders}', str(tmp_path)])}
+    assert settings.configured_books_folders(None, env) == [tmp_path]
+    assert settings.configured_books_folders(['${x}', '/b'], {}) == [Path('/b')]
+    assert settings.configured_books_folders(['/b/${x}'], {}) == [Path('/b/${x}')]  # only a whole placeholder

@@ -295,8 +295,8 @@ read while Claude is open.
 **Use it to:** see a book's heading tree before reading anything.
 
 **Inputs:** `book` (id or title fragment), optional `section` (heading id),
-`depth=2` (1–4), `offset=0`, `limit=100`. **Returns:** `headings` with id, level,
-title, PDF and printed page and whether that part is fully read; `total`,
+`depth=2` (1–4), `offset=0`, `limit=100` (1–200). **Returns:** `headings` with id, level,
+title (up to 120 characters), PDF and printed page and whether that part is fully read; `total`,
 `next_offset`.
 
 **Example:** `library_map {"book":"Gray","depth":1}`.

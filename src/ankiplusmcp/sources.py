@@ -248,6 +248,8 @@ class Sources:
         except Exception:
             raise DomainError('BOOK','That book could not be opened just now.','Ask again in a moment.')
         with doc:
+            if not 1 <= pdf <= doc.page_count:  # the file was replaced since it was mapped
+                raise DomainError('BOOK','That book has changed since I last looked at it.','Ask again in a minute, once I have re-read it.')
             page = doc[pdf-1]; area = max(1,abs(page.rect.get_area()))
             rects = list({tuple(r):r for im in page.get_images(full=True) for r in page.get_image_rects(im[0]) if abs(r.get_area())/area>=.05}.values())
             rect = max(rects,key=lambda r:abs(r.get_area())) if rects else page.rect

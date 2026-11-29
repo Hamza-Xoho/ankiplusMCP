@@ -11,7 +11,7 @@ def _books(n: int) -> str:
 def ready(n_books: int, tonight: bool = False) -> str:
     text = f"{_books(n_books)} ready to search."
     if tonight:
-        text += " I'll read them properly tonight while your laptop is charging."
+        text += f" I'll read {'it' if n_books == 1 else 'them'} properly tonight while your laptop is charging."
     return text
 
 

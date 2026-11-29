@@ -293,3 +293,29 @@ def test_ambiguous_missing_books_say_more_than_one(lib):
     with pytest.raises(DomainError) as e:
         lib.resolve_book("anatomy")
     assert e.value.message.startswith("More than one book matches")
+
+
+def test_ready_tonight_agrees_with_the_number_of_books():
+    assert messages.ready(1, tonight=True) == (
+        "Your book is ready to search. I'll read it properly tonight while your laptop is charging.")
+    assert messages.ready(2, tonight=True).endswith("I'll read them properly tonight while your laptop is charging.")
+
+
+def test_library_map_limit_and_title_cap_keep_results_small(tmp_path, books_dir, lib):
+    from ankiplusmcp.server import create_server
+    from ankiplusmcp.service import Service
+    long = "Pharynx " * 40
+    m = lib._map(lib.resolve_book("gray")["id"])
+    m["headings"][0]["title"] = long
+    assert len(lib.map("gray")["headings"][0]["title"]) <= 120
+    svc = Service(tmp_path / "work", [tmp_path], books_folders=[books_dir],
+                  library_root=tmp_path / "library", library_settings=tmp_path / "s.json")
+    server = create_server(svc)
+
+    async def run():
+        tools = {t.name: t for t in await server.list_tools()}
+        assert tools["library_map"].inputSchema["properties"]["limit"]["maximum"] == 200
+    try:
+        asyncio.run(run())
+    finally:
+        svc.close()

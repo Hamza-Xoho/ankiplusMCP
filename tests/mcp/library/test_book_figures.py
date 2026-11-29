@@ -1,3 +1,4 @@
+import os
 import pymupdf
 import pytest
 
@@ -80,3 +81,19 @@ def test_unknown_figure_is_plain_error(svc):
         with pytest.raises(DomainError) as e:
             svc.get_book_figure(w, bad)
         assert e.value.code in ("FIGURE", "BOOK") and "/" not in e.value.message
+
+
+def test_figure_on_a_page_the_file_no_longer_has_is_a_plain_error(svc, tmp_path):
+    b = _book(svc)
+    path = svc.library.resolve_book(b)["path"]
+    with pymupdf.open() as short:  # replaced by a shorter copy before the next rescan
+        short.new_page()
+        data = short.tobytes()
+    st = os.stat(path)
+    with open(path, "wb") as f:
+        f.write(data)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    w = svc.store.create("cards")["id"]
+    with pytest.raises(DomainError) as e:
+        svc.get_book_figure(w, f"{b}:8-13")
+    assert e.value.code == "BOOK" and "/" not in e.value.message and e.value.message.endswith(".")

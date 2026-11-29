@@ -25,7 +25,7 @@ MAX_PAGES = 300
 _SEP = " › "
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _PAGES = re.compile(r"^\s*(pdf:)?\s*(\d{1,5})\s*(?:[-–]\s*(\d{1,5}))?\s*$", re.IGNORECASE)
-_TITLE_CAP = 160
+_TITLE_CAP = 120  # with library_map's limit of 200 rows, worst case stays under 64,000 characters
 _SNIPPET_CAP = 300
 
 
