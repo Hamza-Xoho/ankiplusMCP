@@ -51,6 +51,16 @@ lenses, not modes.
 If a request doesn't fit any of these, say what you take it to mean and go ahead
 on that reading.
 
+## A lecture build at a glance
+
+The shape most builds take, as a reminder rather than a procedure: read the source
+once; search the collection for each requirement (existing cards first); draft only
+the gaps; save, check and look at a preview of the new cards; write; read back;
+report. A build needs [selection](references/existing-card-selection.md) and
+[card quality](references/card-quality.md); open the diagram or textbook references
+only when the lecture has diagrams or the student has Books. Read each reference
+once and take what you need from it instead of printing it again later.
+
 ## What stays true across jobs
 
 **The source is the authority for content.** Preserve its terminology, scope,
@@ -114,7 +124,18 @@ lectures, unrelated searches), but keep edits to one workspace, and writes that
 depend on each other, in sequence. Write a batch once its decisions are made.
 Don't re-fetch what search already returned; fetch full fields only when you need
 them to judge what a card asks (for shared-deck notes, full note info is mostly
-long tag lists). Try the main path before any fallback; a fallback
+long tag lists).
+
+Existing cards are the biggest source of context bloat, so inspect them lightly.
+Judge a card from its field text, not from a rendered preview: a rendered card
+carries the whole note type's styling and scripts, often tens of thousands of
+characters, and every later turn re-reads it. Render one only when how it looks is
+the question, one card at a time. Search with a narrow query that names the concept
+in the field that holds it, scoped to the relevant deck or tag, and look at the ids
+or a short snippet first; read full fields only for a shortlist. Broad one-word
+searches over a large shared deck return hundreds of notes and are not worth
+reading in full: narrow them or page through them. Use whatever the installed
+tool offers to return less per note. Try the main path before any fallback; a fallback
 that helped last time is not a reason to run it first.
 
 Keep a compact record of decisions as you go, so a later turn or a new session can
@@ -136,6 +157,12 @@ the card as unresolved rather than restarting the batch.
   before figures; starting on it early is fine, but come back for the figures
   before deciding what the build needs.
 - `save_cards` replaces the local card set, so include the cards you meant to keep.
+  Pass `expected_revision: "latest"` when the call carries the whole set; jobs and
+  renders advance the revision, and a stale number would make you regenerate the
+  whole payload. Use the number when you are merging into cards you just read.
+- `list_figures` is compact by default (ids, labels, quality). Choose figures from
+  that, then call `get_figure` for the few you use; ask for `detail: "full"` only
+  if you need every label's position.
 - `prepare_write` produces payloads; it does not touch Anki. Send them through the
   Anki MCP and keep the actual responses.
 - Keep snapshots of existing notes (for previews) separate from new-note drafts:
@@ -152,6 +179,11 @@ they generated, items skipped or held (with why), and anything proposed but not
 executed. Name unresolved gaps and suspected source errors. If the user has a step
 to do, such as dragging a lecture deck into place, say exactly what and where.
 After writes, remind the user to sync Anki.
+
+Close a build in a few turns, not many: the report, the tracker or memory updates
+and the decision record are independent of each other, so write them together.
+Where the user keeps a tracker or notes location, use the one you were told or
+that memory records instead of searching for it.
 
 Include the build's decision record with the report: in the report file if you
 write one, otherwise as a compact table in chat, so a later "adjust this lecture"
