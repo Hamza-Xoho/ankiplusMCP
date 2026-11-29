@@ -76,10 +76,14 @@ npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 setup       # download Chromium for 
 npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 uninstall   # remove exactly what init added (keeps your workspaces)
 ```
 
-OCR needs the Tesseract program (`brew install tesseract`, or
-`sudo apt-get install -y tesseract-ocr`). The server also looks in Homebrew's
-folders, so a Homebrew Tesseract is found even when a desktop host starts it
-with a short PATH. Card previews need a browser: either
+OCR works out of the box: it uses LlamaIndex's OCRia-nano-1 model through the
+`liteparse` package, which installs with AnkiPlus. Its model (about 72 MB) downloads
+once, on first use or when you run `setup`, into your user cache; `lit models rm
+ocria-nano` removes it. The model is free for personal use and research (see its
+[license](https://huggingface.co/llamaindex/OCRia-nano-1)). If liteparse cannot be
+installed, or you set `ANKIPLUSMCP_OCR_BACKEND=tesseract`, AnkiPlus falls back to the
+Tesseract program (`brew install tesseract`, or `sudo apt-get install -y tesseract-ocr`);
+the server also looks in Homebrew's folders for it. Card previews need a browser: either
 Chromium, which `setup` installs, or Google Chrome. If Google Chrome is
 installed, you do not need to run `setup`. Everything else works without
 either, and a tool that needs a missing one returns a `DEPENDENCY` error naming
@@ -134,7 +138,7 @@ No credentials or model API key are needed.
 
 Only requested sources are copied into a workspace; original files are never
 changed. Native OCR and rendering cancel at operation boundaries, not by
-interrupting Tesseract or Chromium mid-run.
+interrupting OCR or Chromium mid-run.
 
 ### Profiles
 
@@ -181,7 +185,7 @@ If you ship software that includes it, read its terms.
 | `uv` is missing | Install uv, restart the host so its PATH is refreshed, then run `doctor`. The launcher also checks uv's standard per-user install location. |
 | Source is outside readable roots | Register or launch with `--source-root` for its parent directory; use an absolute file path. |
 | No tools after registration | Restart/reconnect your AI host, check its MCP logs, and run `doctor`. The server uses stdio; there is no URL or port to open. |
-| `DEPENDENCY` error | Follow the remedy returned by the tool. OCR needs system Tesseract; rendering needs an available browser. |
+| `DEPENDENCY` error | Follow the remedy returned by the tool. OCR needs the bundled OCRia-nano engine (or Tesseract as fallback); rendering needs an available browser. |
 | Preview browser is missing | Run `setup`, or choose an installed Chrome using `--browser chrome` or `browser = "chrome"` in the config file. |
 | `STALE` revision | If a job is running, wait for it with `get_job`, then read the workspace again and reconcile the edit with its current cards. Page/image generation and rendering can advance revisions too. Do not blindly repeat the old save. |
 | `LABELS_PENDING` | Text is available but figure OCR is still running. Wait for `get_job` to complete before checking coverage. |

@@ -1,10 +1,11 @@
 """Measured v1 OCR: threshold 128, upscale 2x, four PSM modes.
 
-Two engines sit behind one switch, ANKIPLUSMCP_OCR_BACKEND:
-  tesseract   (default) the system `tesseract` program, four PSM passes.
-  ocria-nano  LlamaIndex's OCRia-nano-1 via the `liteparse` package
-              (`pip install liteparse`, then `lit models pull ocria-nano` once).
-Both return the same word dicts, so every step after `_words` is shared.
+Two engines, chosen by `backend()`:
+  ocria-nano  (default) LlamaIndex's OCRia-nano-1 via the `liteparse` package, a core
+              dependency. Its ~72 MB model downloads on first use (or `ankiplusmcp setup`).
+  tesseract   (fallback) the system `tesseract` program, four PSM passes. Used when
+              liteparse cannot be imported, or when ANKIPLUSMCP_OCR_BACKEND=tesseract.
+Both return the same word dicts, so every step after the engine is shared.
 """
 from collections import defaultdict
 import os
@@ -28,14 +29,51 @@ binarise = _binarise
 BACKENDS = ('tesseract', 'ocria-nano')
 
 
+def available(name):
+    """Whether OCR engine `name` can run here (OCRia's model may still need its first download)."""
+    if name == 'tesseract':
+        import shutil
+        return shutil.which('tesseract') is not None
+    if name == 'ocria-nano':
+        import importlib.util
+        return importlib.util.find_spec('liteparse') is not None
+    raise ValueError(name)
+
+
 def backend():
-    """The OCR engine named by ANKIPLUSMCP_OCR_BACKEND; tesseract when unset."""
-    name = os.environ.get('ANKIPLUSMCP_OCR_BACKEND', '').strip().lower() or 'tesseract'
+    """ANKIPLUSMCP_OCR_BACKEND when set; else OCRia-nano when liteparse is installed, else Tesseract."""
+    name = os.environ.get('ANKIPLUSMCP_OCR_BACKEND', '').strip().lower()
+    if not name:
+        if available('ocria-nano') or not available('tesseract'):
+            return 'ocria-nano'
+        return 'tesseract'
     if name not in BACKENDS:
         from ..common.errors import CardsError
         raise CardsError('E24', f'OCR: field ANKIPLUSMCP_OCR_BACKEND={name!r} unknown',
-                         'set it to tesseract or ocria-nano')
+                         'set it to ocria-nano or tesseract, or unset it')
     return name
+
+
+def _ocria_model():
+    """The installed, complete OCRia-nano model package, or None."""
+    from liteparse import models
+    found = [m for m in models.list() if m.name.startswith('ocria-nano') and m.complete]
+    return found[0] if found else None
+
+
+def ensure_ocria_model(quiet=True):
+    """Download the OCRia-nano model once (about 72 MB, into liteparse's user cache)."""
+    from ..common.errors import CardsError
+    try:
+        if _ocria_model() is None:
+            from liteparse import models
+            models.pull('ocria-nano', quiet=quiet)
+    except ImportError as exc:
+        raise CardsError('E24', 'OCR: field liteparse not installed',
+                         'reinstall ankiplusmcp, or set ANKIPLUSMCP_OCR_BACKEND=tesseract') from exc
+    except Exception as exc:
+        raise CardsError('E24', f'OCR: field ocria-nano model download failed: {exc}',
+                         'connect to the internet once and retry, or run `ankiplusmcp setup`') from exc
 
 
 _PARSER = []
@@ -44,51 +82,70 @@ _PARSER = []
 def _ocria_parser():
     """One LiteParse instance per process (model load is the slow part)."""
     if not _PARSER:
-        try:
-            from liteparse import LiteParse
-        except ImportError as exc:
-            from ..common.errors import CardsError
-            raise CardsError('E24', 'OCR: field liteparse not installed',
-                             'pip install liteparse, then run `lit models pull ocria-nano`') from exc
+        ensure_ocria_model()
+        from liteparse import LiteParse
         _PARSER.append(LiteParse(ocr_backend='ocria-nano', output_format='json', emit_word_boxes=True,
                                  num_workers=1, quiet=True, ocr_failure_fatal=False))
     return _PARSER[0]
+
+
+def _group_lines(words):
+    """Give words on the same visual line one line_id, whatever text item OCRia put them in.
+
+    OCRia often returns one phrase as several text items ("Slow membrane" | "depolarization.")
+    and sometimes a whole paragraph as one. Regrouping its word boxes by geometry lets the
+    shared merge_line_words / merge_stacked_lines rules decide labels, exactly as for Tesseract."""
+    lines = []   # [top, bottom, words]
+    for w in sorted(words, key=lambda w: (w["top"] + w["height"] / 2, w["left"])):
+        top, bottom = w["top"], w["top"] + w["height"]
+        for line in lines:
+            overlap = min(bottom, line[1]) - max(top, line[0])
+            if overlap >= 0.5 * min(w["height"], line[1] - line[0]):
+                line[0], line[1] = min(top, line[0]), max(bottom, line[1])
+                line[2].append(w)
+                break
+        else:
+            lines.append([top, bottom, [w]])
+    out = []
+    for k, (_, _, ws) in enumerate(lines):
+        for w in ws:
+            out.append({**w, "line_id": (0, 0, k)})
+    return out
 
 
 def _ocria_words(im, min_conf, min_len):
     """OCRia-nano word boxes in `im` pixels, shaped like `_words` output (conf 0-100).
 
     The image is wrapped as a one-page PDF at 72 dpi, so LiteParse's 72-dpi viewport
-    coordinates are exactly image pixels. Each TextItem is a line; its words share a line_id."""
+    coordinates are exactly image pixels."""
     import io
     buffer = io.BytesIO()
     im.convert('RGB').save(buffer, format='PDF', resolution=72.0)
+    parser = _ocria_parser()
     try:
-        result = _ocria_parser().parse(buffer.getvalue())
+        result = parser.parse(buffer.getvalue())
     except Exception as exc:
         from ..common.errors import CardsError
         raise CardsError('E24', f'OCR: field ocria-nano failed: {exc}',
-                         'run `lit models pull ocria-nano` and retry extraction') from exc
+                         'retry extraction, or set ANKIPLUSMCP_OCR_BACKEND=tesseract') from exc
     out = []
     page = result.pages[0] if result.pages else None
     if page is None:
         return out
     sx = im.width / page.width if page.width else 1.0
     sy = im.height / page.height if page.height else 1.0
-    for i, item in enumerate(page.text_items):
+    for item in page.text_items:
         conf = 100.0 * (item.confidence if item.confidence is not None else 1.0)
         if conf < min_conf:
             continue
-        boxes = item.words or [item]
-        for w in boxes:
+        for w in (item.words or [item]):
             t = w.text.strip()
             if not t or len(t) < min_len:
                 continue
             out.append({"text": t, "conf": conf,
                         "left": int(round(w.x * sx)), "top": int(round(w.y * sy)),
-                        "width": int(round(w.width * sx)), "height": int(round(w.height * sy)),
-                        "line_id": (0, 0, i)})
-    return out
+                        "width": int(round(w.width * sx)), "height": int(round(w.height * sy))})
+    return _group_lines(out)
 
 
 def page_words(image, min_conf=20, min_len=1):
@@ -381,9 +438,8 @@ def engine_version():
     """Version string of the active OCR engine; 'unknown' when it cannot be determined."""
     if backend() == 'ocria-nano':
         try:
-            from liteparse import models
-            found = [m for m in models.list() if m.name.startswith('ocria-nano') and m.complete]
-            return f'ocria-nano {found[0].version}' if found else 'unknown'
+            found = _ocria_model()
+            return f'ocria-nano {found.version}' if found else 'unknown'
         except Exception:
             return 'unknown'
     return tesseract_version()

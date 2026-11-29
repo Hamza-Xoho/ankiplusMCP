@@ -192,7 +192,7 @@ def extract_source(source: Path, out_dir: Path, slides: str | None = None, *,
                             should_cancel=should_cancel)
     except OcrFailure as failure:
         figure = figures[failure.path]
-        raise CardsError('E24',f"{path}: field {figure['fig_id']} OCR failed: {failure.__cause__}",'install Tesseract and retry extraction') from failure.__cause__
+        raise CardsError('E24',f"{path}: field {figure['fig_id']} OCR failed: {failure.__cause__}",'run `ankiplusmcp doctor` to check OCR, then retry extraction') from failure.__cause__
     for figure_path, figure in figures.items():
         figure['ocr_labels'] = found[figure_path]['regions']
         figure['repeated_labels'] = list(found[figure_path]['repeated'])

@@ -101,7 +101,7 @@ class Sources:
                 except extract.ExtractionCancelled as exc: raise DomainError('CANCELLED','Cancelled.') from exc
                 except Exception as exc:
                     # The extractor reports a missing OCR program as its own E24; name the fix instead.
-                    if getattr(exc,'code',None)=='E24' and _ocr_backend()=='tesseract' and not doctor.have('tesseract'): doctor.require('tesseract')
+                    if getattr(exc,'code',None)=='E24': _require_ocr()
                     raise
                 # 3. Publish: the source must be the one we read.
                 with self.store.edit(workspace) as state:
@@ -158,7 +158,7 @@ class Sources:
         return {'artifact':artifact}
 
     def ocr_image(self, workspace, artifact, min_conf=20, min_len=2, group=True, pad=.004):
-        if _ocr_backend()=='tesseract': doctor.require('tesseract')
+        _require_ocr()
         self.image_bytes(workspace,artifact)  # verify image and size before OCR
         def run(cancel, report):
             from cards.extract.ocr import extract
@@ -235,7 +235,7 @@ class Sources:
         return {'format':'claude_code','summary':result.lines,'json':prefix+'/cost.json','markdown':prefix+'/cost.md'}
 
 
-def _ocr_backend():
-    """Active OCR engine (ANKIPLUSMCP_OCR_BACKEND); only Tesseract needs the system program."""
+def _require_ocr():
+    """Raise DEPENDENCY with the fix when the OCR engine that would run is not installed."""
     from cards.extract.ocr import backend
-    return backend()
+    doctor.require('ocria-nano' if backend()=='ocria-nano' else 'tesseract')

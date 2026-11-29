@@ -52,6 +52,6 @@ def read(path, build, selected=None):
                 text = '\n'.join(w['text'] for w in merge_line_words(words))
                 title = text.splitlines()[0] if text else ''
                 if not text:
-                    raise CardsError('E21',f'{path}: page {n} field text empty','supply a readable text layer or install Tesseract OCR')
+                    raise CardsError('E21',f'{path}: page {n} field text empty','supply a readable text layer, or run `ankiplusmcp doctor` to check OCR')
             yield {'n':n,'title':title,'text':text,'speaker_notes':'',
                            'figures':figures,'flags':flags}

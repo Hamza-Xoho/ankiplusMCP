@@ -46,6 +46,8 @@ jsonschema==4.26.0
     # via mcp
 jsonschema-specifications==2025.9.1
     # via jsonschema
+liteparse==2.21.4
+    # via ankiplusmcp
 mcp==1.30.0
     # via ankiplusmcp
 networkx==3.7

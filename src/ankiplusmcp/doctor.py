@@ -11,10 +11,14 @@ from . import settings
 from .store import DomainError
 
 FIXES = {
+    'ocr': 'Reinstall ankiplusmcp (it brings the OCRia-nano OCR engine), or install Tesseract: macOS `brew install tesseract`; Debian/Ubuntu `sudo apt-get install -y tesseract-ocr`.',
+    'ocria-nano': 'Reinstall ankiplusmcp so its liteparse dependency is present, or set ANKIPLUSMCP_OCR_BACKEND=tesseract and install Tesseract.',
     'tesseract': 'Install Tesseract: macOS `brew install tesseract`; Debian/Ubuntu `sudo apt-get install -y tesseract-ocr`.',
     'chromium': 'Run `npx ankiplusmcp setup` (or `ankiplusmcp setup`) to install Chromium for previews, or install Google Chrome.',
 }
 MISSING = {
+    'ocr': 'OCR needs the OCRia-nano engine (the liteparse package) or the Tesseract program, and neither was found.',
+    'ocria-nano': 'OCR uses the OCRia-nano engine, but the liteparse package is not installed.',
     'tesseract': 'OCR needs the Tesseract program, which was not found on PATH.',
     'chromium': 'Card previews need Playwright and a browser (its Chromium or Google Chrome), and none was found.',
 }
@@ -23,8 +27,13 @@ _chromium_found = False
 
 
 def have(name):
-    """Whether an optional system tool is usable. `tesseract` or `chromium`."""
+    """Whether an optional tool is usable: `ocr` (either engine), `ocria-nano`, `tesseract` or `chromium`."""
     global _chromium_found
+    if name == 'ocr':
+        return have('ocria-nano') or have('tesseract')
+    if name == 'ocria-nano':
+        import importlib.util
+        return importlib.util.find_spec('liteparse') is not None
     if name == 'tesseract':
         return shutil.which('tesseract') is not None
     if name == 'chromium':
@@ -86,6 +95,29 @@ def describe_browser(configured):
     return resolved, (f'configured browser {resolved}' if resolved else MISSING['chromium'])
 
 
+def ocria_model_ready():
+    """Whether the OCRia-nano model is already downloaded (False when liteparse is missing)."""
+    try:
+        from cards.extract import ocr
+        return ocr._ocria_model() is not None
+    except Exception:
+        return False
+
+
+def describe_ocr():
+    """(ok, detail) for the doctor's OCR check: which engine runs, and whether its model is ready."""
+    import os as _os
+    forced = _os.environ.get('ANKIPLUSMCP_OCR_BACKEND', '').strip().lower()
+    if forced == 'tesseract' or (not forced and not have('ocria-nano')):
+        found = have('tesseract')
+        return found, ('Tesseract' + (' (fallback)' if not forced else '')) if found else MISSING['ocr']
+    if not have('ocria-nano'):
+        return False, MISSING['ocr']
+    if ocria_model_ready():
+        return True, 'OCRia-nano (model downloaded)'
+    return True, 'OCRia-nano (its ~72 MB model downloads on first use, or run `ankiplusmcp setup`)'
+
+
 def require(name):
     if not have(name):
         raise DomainError('DEPENDENCY', MISSING[name], FIXES[name])
@@ -120,8 +152,8 @@ def run_checks(workspace_root, browser_setting='auto', browser_error=None):
             add(name, False, True, 'not installed', 'Reinstall ankiplusmcp.')
     add('workspace_root', _writable(workspace_root), True, str(workspace_root),
         'Choose a writable directory with --workspace-root or ANKIPLUS_WORKSPACE_ROOT.')
-    found = have('tesseract')
-    add('tesseract', found, False, 'available' if found else MISSING['tesseract'], FIXES['tesseract'])
+    found, detail = describe_ocr()
+    add('ocr', found, False, detail, FIXES['ocr'])
     if browser_error:
         add('chromium', False, False, browser_error, 'Correct the browser setting in the config file.')
     else:
@@ -181,8 +213,18 @@ def setup_main(argv):
     if not args.yes and not sys.stdin.isatty():
         say('ankiplusmcp setup: pass --yes to run without a prompt.')
         return 3
-    say('OCR uses Tesseract, which this command cannot install. ' + FIXES['tesseract'])
     code = 0
+    if have('ocria-nano') and not ocria_model_ready():
+        say('OCR uses the OCRia-nano model (about 72 MB, downloaded once into your user cache).')
+        if args.yes or input('Download the OCR model now? [y/N] ').strip().lower() in ('y', 'yes'):
+            try:
+                from cards.extract import ocr
+                ocr.ensure_ocria_model(quiet=False)
+            except Exception as exc:
+                say(f'The OCR model could not be downloaded: {exc}. It will be tried again on first use.')
+                code = 1
+    elif not have('ocr'):
+        say(MISSING['ocr'] + ' ' + FIXES['ocr'])
     browser, detail = describe_browser(setting)
     if browser:
         say(f'A browser for previews is already available ({detail}); nothing to download.')
@@ -200,8 +242,9 @@ def setup_main(argv):
             # Progress goes to stderr so stdout stays clean for --json.
             code = subprocess.run([sys.executable, '-m', 'playwright', 'install', 'chromium'], stdout=sys.stderr).returncode
     if args.json:
-        tesseract = have('tesseract')
+        ocr_ok, ocr_detail = describe_ocr()
         browser = resolve_browser(setting)
         print(json.dumps({'browser': browser, 'chromium': {'installed': have('chromium')},
-                          'tesseract': {'available': tesseract, 'fix': '' if tesseract else FIXES['tesseract']}}))
+                          'ocr': {'available': ocr_ok, 'detail': ocr_detail, 'fix': '' if ocr_ok else FIXES['ocr']},
+                          'tesseract': {'available': have('tesseract')}}))
     return code

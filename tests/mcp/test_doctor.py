@@ -18,7 +18,7 @@ def test_doctor_json_shape_and_exit_codes(tmp_path):
     out = subprocess.run(RUN + ['doctor', '--json', '--workspace-root', str(tmp_path)], capture_output=True, text=True)
     data = json.loads(out.stdout)
     assert {'ok', 'version', 'checks'} <= set(data)
-    assert {c['name'] for c in data['checks']} >= {'python', 'mcp', 'pymupdf', 'pillow', 'workspace_root', 'tesseract', 'chromium'}
+    assert {c['name'] for c in data['checks']} >= {'python', 'mcp', 'pymupdf', 'pillow', 'workspace_root', 'ocr', 'chromium'}
     assert all({'name', 'status', 'required', 'detail', 'fix'} <= set(c) for c in data['checks'])
     assert out.returncode in (0, 1) and data['ok'] is True
 
