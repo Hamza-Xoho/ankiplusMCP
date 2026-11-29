@@ -80,6 +80,10 @@ def ambiguous_book(query: str, titles: list[str]) -> str:
     return f'More than one book matches "{query}": {"; ".join(titles[:5])}.'
 
 
+def unknown_figure() -> str:
+    return "That book has no figure with that id."
+
+
 def unknown_section() -> str:
     return "That book has no section with that id."
 

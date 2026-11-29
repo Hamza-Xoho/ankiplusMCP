@@ -423,6 +423,31 @@ class Library:
                         "kind": h["kind"], "snippet": (h["snippet"] or "")[:_SNIPPET_CAP]})
         return {"hits": out, "total": total, "next_offset": _next(offset, limit, total)}
 
+    def figures(self, book: str, section: str | None = None, offset: int = 0, limit: int = 20) -> dict:
+        rec = self._usable(book)
+        m = self._map(rec["id"])
+        caps = m["captions"]
+        if section is not None:
+            h = m["headings"][self._heading_index(m["headings"], section)]
+            caps = [c for c in caps if h["pdf_page"] <= c["pdf_page"] <= h["end_page"]]
+        pmap = m["page_map"]
+        rows = [{"figure": f"{rec['id']}:{c['label']}", "label": c["label"], "caption": c["text"],
+                 "pdf_page": c["pdf_page"], "printed": printed_page(pmap, c["pdf_page"])} for c in caps]
+        return {"figures": rows[offset:offset + limit], "total": len(rows), "next_offset": _next(offset, limit, len(rows))}
+
+    def figure(self, figure: str) -> tuple[dict, dict, dict]:
+        """(book record, caption, page map) for a figure id from figures(); a plain error when unknown."""
+        book, sep, label = (figure or "").partition(":")
+        remedy = "Call list_book_figures to see the figure ids."
+        if not sep or not label:
+            raise DomainError("FIGURE", messages.unknown_figure(), remedy)
+        rec = self._usable(book)
+        m = self._map(rec["id"])
+        cap = next((c for c in m["captions"] if c["label"] == label), None)
+        if cap is None:
+            raise DomainError("FIGURE", messages.unknown_figure(), remedy)
+        return rec, cap, m["page_map"]
+
     def _range(self, rec: dict, m: dict, section: str | None, pages: str | None):
         """(first, last, start_title, stop_title, heading index) in PDF pages."""
         heads, count = m["headings"], rec["pages"]
