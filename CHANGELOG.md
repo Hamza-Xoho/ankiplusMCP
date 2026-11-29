@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## Unreleased
+## 0.3.9 (2026-11-29)
 
 - **Textbook library.** Choose a Books folder and AnkiPlus maps your textbook
   PDFs right away, reads them fully overnight on a charging Mac, and lets Claude
@@ -14,6 +14,10 @@ Claude Desktop extension and the skill zip attached.
   [Use your textbooks](docs/students.md#use-your-textbooks).
   Books in Google Drive, iCloud or another sync folder are copied into
   AnkiPlus's data folder once they have downloaded, and read from there.
+
+Merged:
+
+- Textbook library: book map, search, section reads and overnight parsing (#15)
 
 ## 0.3.8 (2026-11-29)
 
