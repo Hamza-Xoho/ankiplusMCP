@@ -37,9 +37,19 @@ def test_library_paths_and_root_default():
     assert settings.library_settings_path().name == 'library-settings.json'
 
 
-def test_merge_roots_unions_books(tmp_path):
-    a, b = Path('/a'), Path('/b')
-    assert settings.merge_roots(None, []) is None
-    assert settings.merge_roots(([a], 'flags'), []) == ([a], 'flags')
-    assert settings.merge_roots(([a], 'env'), [b, a]) == ([a, b], 'env')
-    assert settings.merge_roots(None, [b], books_origin='flags') == ([b], 'flags')
+def test_empty_books_flag_falls_back_to_env(tmp_path):
+    assert settings.configured_books_folders([''], {'ANKIPLUS_BOOKS_FOLDERS': str(tmp_path)}) == [tmp_path]
+
+
+def test_extra_roots_keep_resolution_pending_and_append(tmp_path):
+    from ankiplusmcp.store import Store
+    books = (tmp_path/'books').resolve(); books.mkdir()
+    x = (tmp_path/'x').resolve(); x.mkdir()
+    store = Store(tmp_path/'w', None); store.extra_roots = (books,)
+    assert store.source_roots is None
+    store.set_source_roots([x], 'client')
+    assert store.source_roots == (x, books) and store.source_roots_origin == 'client'
+    store.set_source_roots([x, books], 'client')
+    assert store.source_roots == (x, books)
+    (books/'b.txt').write_text('hi')
+    assert store.source(str(books/'b.txt'))

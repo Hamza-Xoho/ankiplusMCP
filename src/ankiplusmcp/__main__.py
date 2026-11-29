@@ -31,10 +31,10 @@ def serve(argv):
     logging.basicConfig(level=logging.WARNING)
     service=Service(args.workspace_root,None,profile,browser)
     books=settings.configured_books_folders(args.books,os.environ)
-    books_origin='flags' if any(args.books or []) else 'env'
     library_root=Path(args.library_root)  # handed to Service in a later task
-    merged=settings.merge_roots(settings.configured_source_roots(args.source_root,os.environ),books,books_origin)
-    if merged: service.store.set_source_roots(*merged)
+    service.store.extra_roots=tuple(dict.fromkeys(p.expanduser().resolve() for p in books))
+    configured=settings.configured_source_roots(args.source_root,os.environ)
+    if configured: service.store.set_source_roots(*configured)
     try: create_server(service,update_notice=updates.startup(os.environ)).run(transport='stdio')
     finally: service.close()
     return 0

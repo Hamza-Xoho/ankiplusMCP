@@ -137,14 +137,6 @@ def configured_books_folders(flags, env):
     return [Path(p) for p in entries]
 
 
-def merge_roots(configured, books, books_origin='flags'):
-    """Union the books folders into the configured (roots, origin); None when there is nothing at all."""
-    roots, origin = (list(configured[0]), configured[1]) if configured else ([], books_origin)
-    for folder in books:
-        if folder not in roots: roots.append(folder)
-    return (roots, origin) if roots else None
-
-
 def default_library_root() -> Path:
     return platformdirs.user_data_path(APP) / 'library'
 
