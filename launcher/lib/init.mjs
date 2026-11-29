@@ -3,8 +3,8 @@
 // made, nothing existing is replaced without --force, and with no terminal and
 // no --yes the command stops at once instead of waiting for an answer.
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deleteAt, getAt, readStrictJson, sameValue, setAt, timestamp, writeWithBackup } from './configfile.mjs';
 import { HOSTS, SERVER } from './hosts.mjs';
@@ -14,6 +14,9 @@ import { dataDir, installedRuntime, installRuntime, pruneRuntimes, runtimeBin, r
 import { findUv, MISSING_UV } from './uv.mjs';
 
 const SKILL_SOURCE = fileURLToPath(new URL('../../skills/ankiplusmcp', import.meta.url));
+// The skill's dirHash in every release (scripts/release.py adds each new one), so a copy any release installed
+// is recognised as ours even when the manifest has no hash for it (or no record at all).
+const RELEASED_SKILLS = new Set(Object.values(JSON.parse(readFileSync(new URL('./released-skills.json', import.meta.url), 'utf8'))));
 const VALUE_FLAGS = new Set(['--host', '--scope', '--workspace-root', '--profile']);
 const INIT_SWITCHES = new Set(['--yes', '--dry-run', '--force', '--print', '--json', '--no-warmup', '--pin']);
 const UNINSTALL_SWITCHES = new Set(['--yes', '--dry-run', '--json']);
@@ -104,10 +107,16 @@ function sameDir(a, b) {
   return sameValue(left, right) && left.every((name) => readFileSync(join(a, name)).equals(readFileSync(join(b, name))));
 }
 
-/** A digest of a folder's file names and contents, to recognise a skill copy init installed earlier. */
-function dirHash(dir) {
+// Files a file manager drops into any folder it shows; they say nothing about whose copy a skill is.
+const JUNK = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
+
+/** A digest of a folder's file names and contents, to recognise a skill copy init (or a release) installed. */
+export function dirHash(dir) {
   const hash = createHash('sha256');
-  for (const name of files(dir)) hash.update(name).update('\0').update(readFileSync(join(dir, name))).update('\0');
+  for (const name of files(dir)) {
+    if (JUNK.has(basename(name))) continue;
+    hash.update(name.split(sep).join('/')).update('\0').update(readFileSync(join(dir, name))).update('\0');
+  }
   return hash.digest('hex');
 }
 
@@ -119,6 +128,12 @@ const target = (change) => ({
   runtime: () => change.dir,
   manual: () => 'manual step',
 }[change.kind]());
+
+/** A skill copy is ours to replace when it is exactly what an earlier init or any release installed. */
+export function isOwnSkillCopy(dir, earlier, released = RELEASED_SKILLS) {
+  const hash = dirHash(dir);
+  return released.has(hash) || Boolean(earlier?.to === dir && earlier.hash && earlier.hash === hash);
+}
 
 /** Decide what would happen to one change without doing it. What an earlier init recorded is ours to replace. */
 function evaluate(change, { force, previous, io }) {
@@ -145,9 +160,11 @@ function evaluate(change, { force, previous, io }) {
   }
   if (!existsSync(change.to)) return { status: 'planned' };
   if (sameDir(change.from, change.to)) return { status: 'unchanged' };
-  if (force || (earlier?.to === change.to && earlier.hash && earlier.hash === dirHash(change.to))) return { status: 'planned', replaces: true };
-  return { status: 'refused', why: 'a different copy of the skill is already there; --force replaces it (the old copy is kept beside it)' };
+  if (force || isOwnSkillCopy(change.to, earlier)) return { status: 'planned', replaces: true };
+  return { status: 'refused', why: `a different copy of the skill is already there; --force replaces it (the old copy is kept in ${skillBackups(io)})` };
 }
+
+const skillBackups = (io) => join(dataDir(io), 'skill-backups');
 
 async function apply(change, verdict, io) {
   if (change.kind === 'runtime') {
@@ -171,7 +188,13 @@ async function apply(change, verdict, io) {
     return { kind: 'command', argv: change.argv, undo: change.undo };
   }
   let backup = null;
-  if (existsSync(change.to)) { backup = `${change.to}.ankiplusmcp-backup-${timestamp()}`; renameSync(change.to, backup); }
+  if (existsSync(change.to)) {
+    // Outside the skills folder: a copy kept beside the skill would show up in the host as a second skill.
+    backup = join(skillBackups(io), timestamp(), basename(change.to));
+    mkdirSync(dirname(backup), { recursive: true });
+    cpSync(change.to, backup, { recursive: true });
+    rmSync(change.to, { recursive: true });
+  }
   mkdirSync(dirname(change.to), { recursive: true });
   cpSync(change.from, change.to, { recursive: true });
   return { kind: 'skill', to: change.to, backup, hash: dirHash(change.to) };
@@ -335,7 +358,7 @@ function reverse(done, io, dryRun, keep) {
     return io.exec(done.undo).status === 0 ? 'removed' : 'failed';
   }
   if (!existsSync(done.to)) return 'gone';
-  if (!sameDir(SKILL_SOURCE, done.to)) return 'kept (changed since install)';
+  if (!sameDir(SKILL_SOURCE, done.to) && !isOwnSkillCopy(done.to, done)) return 'kept (changed since install)';
   if (dryRun) return 'planned';
   rmSync(done.to, { recursive: true });
   return 'removed';

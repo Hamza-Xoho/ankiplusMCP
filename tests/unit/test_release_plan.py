@@ -72,3 +72,27 @@ def test_release_commits_are_not_listed(tmp_path):
     commit = repo(tmp_path)
     commit('release: v0.3.2', 'package.json')
     assert release.commits_since('v0.3.1', tmp_path) == []
+
+
+def test_bump_records_the_skill_hash_the_launcher_computes(tmp_path):
+    commit = repo(tmp_path)
+    commit('fix(skill): wording (#4)', 'skills/ankiplusmcp/SKILL.md')
+    commit('fix(skill): reference (#5)', 'skills/ankiplusmcp/references/a.md')
+    (tmp_path/'skills'/'ankiplusmcp'/'.DS_Store').write_text('finder')
+    (tmp_path/'launcher'/'lib').mkdir(parents=True)
+    (tmp_path/'launcher'/'lib'/'released-skills.json').write_text('{\n  "0.3.1": "' + '0' * 64 + '"\n}\n')
+    release.bump(tmp_path, '0.3.2', '2026-11-30')
+    known = json.loads((tmp_path/'launcher'/'lib'/'released-skills.json').read_text())
+    assert known['0.3.1'] == '0' * 64
+    expected = subprocess.run(
+        ['node', '--input-type=module', '-e',
+         f'import {{ dirHash }} from {json.dumps(str(ROOT/"launcher/lib/init.mjs"))}; console.log(dirHash(process.argv[1]))',
+         str(tmp_path/'skills'/'ankiplusmcp')],
+        check=True, capture_output=True, text=True).stdout.strip()
+    assert known['0.3.2'] == expected
+
+
+def test_released_skills_lists_this_skill_when_its_version_is_released():
+    known = json.loads((ROOT/'launcher'/'lib'/'released-skills.json').read_text())
+    version = json.loads((ROOT/'package.json').read_text())['version']
+    assert version in known
