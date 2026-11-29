@@ -4,6 +4,17 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- Rerunning `init` upgrades a companion skill that any earlier release
+  installed, without `--force`, even when the install record has no
+  fingerprint for it (installs from 0.3.2 and earlier hit this). Only a copy
+  you changed yourself is refused. Each release now records its skill's
+  fingerprint in `launcher/lib/released-skills.json`.
+- A replaced skill copy is backed up in AnkiPlus's data folder
+  (`skill-backups/`) instead of beside the skill, where Claude showed it as a
+  second skill.
+
 ## 0.3.7 (2026-11-29)
 
 - When the companion skill looks for existing cards for a lecture, it still

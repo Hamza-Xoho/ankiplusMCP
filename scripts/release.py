@@ -7,7 +7,9 @@
   python scripts/release.py bump VERSION [--date YYYY-MM-DD]
       Writes VERSION into package.json, pyproject.toml and mcpb/manifest.json
       and turns CHANGELOG.md's "Unreleased" section (plus the merged PR titles)
-      into the VERSION section. Run `uv lock` afterwards.
+      into the VERSION section, and records the skill's hash in
+      launcher/lib/released-skills.json so later installs recognise this
+      release's copy of the skill as their own. Run `uv lock` afterwards.
 
 Bump rules: a breaking change (`type!:` or "BREAKING CHANGE" in the message)
 is a minor bump before 1.0 and a major one after; `feat:` is a minor bump from
@@ -15,6 +17,7 @@ is a minor bump before 1.0 and a major one after; `feat:` is a minor bump from
 """
 import argparse
 import datetime
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -122,12 +125,40 @@ def changelog(root, version, date, merged):
     path.write_text(text)
 
 
+JUNK = {'.DS_Store', 'Thumbs.db', 'desktop.ini'}  # file-manager droppings the launcher ignores too
+
+
+def skill_hash(skill):
+    """The launcher's dirHash (launcher/lib/init.mjs): every file's relative path and bytes, in sorted order."""
+    digest = hashlib.sha256()
+
+    def walk(folder, prefix=''):
+        for name in sorted(p.name for p in folder.iterdir()):
+            path, rel = folder/name, f'{prefix}/{name}' if prefix else name
+            if path.is_dir():
+                walk(path, rel)
+            elif name not in JUNK:
+                digest.update(rel.encode() + b'\0' + path.read_bytes() + b'\0')
+    walk(skill)
+    return digest.hexdigest()
+
+
+def record_skill(root, version):
+    skill, path = root/'skills'/'ankiplusmcp', root/'launcher'/'lib'/'released-skills.json'
+    if not skill.is_dir():
+        return
+    known = json.loads(path.read_text()) if path.exists() else {}
+    known[version] = skill_hash(skill)
+    path.write_text(json.dumps(known, indent=2) + '\n')
+
+
 def bump(root, version, date):
     if not parse(version):
         raise SystemExit(f'not a version: {version}')
     merged = [s for s, _, files in commits_since(last_tag(root), root) if shipped(files)]
     set_versions(root, version)
     changelog(root, version, date, merged)
+    record_skill(root, version)
 
 
 def main(argv=None):

@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileS
 import { dirname, join } from 'node:path';
 import { repoRoot, runCli, tempDir } from './helpers.mjs';
 import { HOSTS } from '../lib/hosts.mjs';
+import { dirHash, isOwnSkillCopy } from '../lib/init.mjs';
 import { dataDir, pruneRuntimes, runtimeBin, runtimeDir } from '../lib/runtime.mjs';
 
 const { version: VERSION } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
@@ -268,4 +269,38 @@ test('pruning keeps runtimes in use and the newest two releases, and never devel
   const removed = pruneRuntimes(io, [join(root, '0.2.0')]);
   assert.deepEqual(removed, [join(root, '0.3.1')]);
   assert.deepEqual(readdirSync(root).sort(), ['0.2.0', '0.3.10', '0.3.2', 'dev-abc']);
+});
+
+test('a skill copy any release installed is replaced without --force, and the old one is kept outside the skills folder', () => {
+  const p = project(OTHER);
+  const skill = join(p.cwd, '.claude', 'skills', 'ankiplusmcp');
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, 'SKILL.md'), 'an older release\n');
+  writeFileSync(join(skill, '.DS_Store'), 'finder');
+  const released = new Set([dirHash(skill)]);
+  assert.equal(isOwnSkillCopy(skill, undefined, released), true);
+  assert.equal(isOwnSkillCopy(skill, { kind: 'skill', to: skill }, new Set()), false); // a record without a hash proves nothing
+  writeFileSync(join(skill, 'SKILL.md'), 'my own edits\n');
+  assert.equal(isOwnSkillCopy(skill, undefined, released), false);
+});
+
+test('--force keeps the replaced skill outside the skills folder, so the host sees one skill', () => {
+  const p = project(OTHER);
+  const skills = join(p.cwd, '.claude', 'skills');
+  mkdirSync(join(skills, 'ankiplusmcp'), { recursive: true });
+  writeFileSync(join(skills, 'ankiplusmcp', 'SKILL.md'), 'my own edits\n');
+  assert.equal(init(p, ['--yes', '--force']).status, 0);
+  assert.deepEqual(readdirSync(skills), ['ankiplusmcp']);
+  const backups = join(dataDir({ env: {}, homedir: p.home, platform: process.platform }), 'skill-backups');
+  const [stamp] = readdirSync(backups);
+  assert.equal(readFileSync(join(backups, stamp, 'ankiplusmcp', 'SKILL.md'), 'utf8'), 'my own edits\n');
+});
+
+test('released-skills.json holds one skill hash per release', () => {
+  const known = JSON.parse(readFileSync(join(repoRoot, 'launcher', 'lib', 'released-skills.json'), 'utf8'));
+  assert.ok(Object.keys(known).length > 0);
+  for (const [version, hash] of Object.entries(known)) {
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    assert.match(hash, /^[0-9a-f]{64}$/);
+  }
 });
