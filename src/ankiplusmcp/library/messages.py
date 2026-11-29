@@ -1,0 +1,99 @@
+"""Every sentence the library shows a student: plain words, at most one action, no internals."""
+from __future__ import annotations
+
+
+def _books(n: int) -> str:
+    return "Your book is" if n == 1 else f"Your {n} books are"
+
+
+def ready(n_books: int, tonight: bool = False) -> str:
+    text = f"{_books(n_books)} ready to search."
+    if tonight:
+        text += " I'll read them properly tonight while your laptop is charging."
+    return text
+
+
+def headings_only(n_books: int) -> str:
+    return (f"{'One book has' if n_books == 1 else f'{n_books} books have'} only headings to search for now. "
+            "I'll read the full text when you need it.")
+
+
+def found(n_books: int, n_pages: int) -> str:
+    return f"I found {n_books} {'book' if n_books == 1 else 'books'}, about {n_pages:,} pages."
+
+
+def not_downloaded(title: str) -> str:
+    return (f"Google Drive hasn't downloaded {title} onto this Mac yet. In Finder, right-click the Books "
+            "folder and choose Make available offline, then ask me again.")
+
+
+def unreachable(folder: str) -> str:
+    return f"I couldn't reach your {folder} folder just now. Check that it's connected, then ask me again."
+
+
+def missing(title: str) -> str:
+    return f"{title} is no longer in your Books folder. Put it back if you still want me to use it."
+
+
+def unreadable(title: str) -> str:
+    return f"I couldn't open {title}. Save a fresh copy of it into your Books folder, then ask me again."
+
+
+def access_denied(title: str) -> str:
+    return (f"Your Mac stopped me from reading {title}. In System Settings, open Privacy & Security "
+            "and allow AnkiPlus to read the Books folder.")
+
+
+def no_folder() -> str:
+    return "You haven't chosen a Books folder yet. Add it in the Books folder field of the AnkiPlus settings."
+
+
+def setup_needed() -> str:
+    return "Your library isn't set up yet. Answer a few quick questions about how you study to finish it."
+
+
+def parsing_now(title: str, first: int, last: int) -> str:
+    return f"I'm reading pages {first}–{last} of {title} now. This takes a few minutes."
+
+
+def pages_without_text() -> str:
+    return "Some pages here have no readable text yet, so I left them out."
+
+
+def still_pending(title: str) -> str:
+    return f"I'm still mapping {title}. Ask me again in a moment."
+
+
+def unknown_book(query: str, titles: list[str]) -> str:
+    shown = "; ".join(titles[:5])
+    if not titles:
+        return f'No book matches "{query}", and your library has no books yet.'
+    return f'No book matches "{query}". Your books include: {shown}.'
+
+
+def ambiguous_book(query: str, titles: list[str]) -> str:
+    return f'More than one book matches "{query}": {"; ".join(titles[:5])}.'
+
+
+def unknown_section() -> str:
+    return "That book has no section with that id."
+
+
+def section_too_long(n_pages: int) -> str:
+    return f"That section is {n_pages} pages long. Pick a smaller part from its sub-headings."
+
+
+def range_too_long(n_pages: int) -> str:
+    return f"That range is {n_pages} pages long. Ask for at most 300 pages at a time."
+
+
+def bad_pages() -> str:
+    return "I couldn't read that page range."
+
+
+def page_not_found(printed: int) -> str:
+    return f"I can't find printed page {printed} in that book."
+
+
+def nothing_to_read() -> str:
+    return "Tell me which section or pages to read."

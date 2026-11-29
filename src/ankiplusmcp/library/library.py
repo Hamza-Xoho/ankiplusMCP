@@ -1,0 +1,381 @@
+"""The library facade used by the server (and later the worker): tier-1 maps, search and reads."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+import time
+from pathlib import Path
+
+from ..store import DomainError
+from . import messages
+from .catalog import Catalog, is_placeholder
+from .index import Index
+from .pdfmap import build_headings, captions, chapters, page_map, pdf_page_for, printed_page
+from .textclean import page_text, strip_page_number_lines
+
+log = logging.getLogger(__name__)
+
+THROTTLE = 30.0
+MAX_PAGES = 300
+_SEP = " › "
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_PAGES = re.compile(r"^\s*(pdf:)?\s*(\d{1,5})\s*(?:[-–]\s*(\d{1,5}))?\s*$", re.IGNORECASE)
+_TITLE_CAP = 160
+_SNIPPET_CAP = 300
+
+
+def _quality(n_pages: int, needs: int, repaired: bool) -> str:
+    if n_pages and needs / n_pages < 0.10:
+        return "good"
+    return "spaced" if repaired else "partial"
+
+
+def _find(text: str, title: str, start: int = 0) -> int | None:
+    """Position of `title` in `text`, ignoring case and whitespace; None when absent."""
+    chars = [c for c in title if not c.isspace()]
+    if not chars:
+        return None
+    m = re.compile(r"\s*".join(re.escape(c) for c in chars), re.IGNORECASE).search(text, start)
+    return m.start() if m else None
+
+
+def _ancestors(headings: list[dict], i: int) -> list[dict]:
+    chain = [headings[i]]
+    level = headings[i]["level"]
+    for h in reversed(headings[:i]):
+        if h["level"] < level:
+            chain.append(h)
+            level = h["level"]
+    return list(reversed(chain))
+
+
+def _enclosing(headings: list[dict], pdf: int) -> int | None:
+    best = None
+    for i, h in enumerate(headings):
+        if h["pdf_page"] > pdf:
+            break
+        if h["end_page"] >= pdf:
+            best = i
+    return best
+
+
+def _path(headings: list[dict], i: int | None) -> str:
+    return "" if i is None else _SEP.join(h["title"] for h in _ancestors(headings, i))
+
+
+def _next(offset: int, limit: int, total: int):
+    return offset + limit if offset + limit < total else None
+
+
+class Library:
+    def __init__(self, root: Path, folders: list[Path], settings_path: Path):
+        self.root = Path(root)
+        self.folders = [Path(f).expanduser().resolve() for f in folders]
+        self.settings_path = Path(settings_path)
+        self.catalog = Catalog(self.root)
+        self._index: Index | None = None
+        self._lock = threading.Lock()
+        self._last: float | None = None
+        self._unreachable: list[str] = []
+        self._maps: dict[str, tuple[int, dict]] = {}
+
+    # -- state -------------------------------------------------------------
+    @property
+    def index(self) -> Index:
+        if self._index is None:  # created lazily so a library that is never used writes nothing
+            self._index = Index(self.root / "index.sqlite")
+        return self._index
+
+    def _settings(self):
+        from ..settings import load_library_settings
+        try:
+            return load_library_settings(self.settings_path)
+        except ValueError:
+            log.warning("library settings unreadable; treating as not set up")
+            return None
+
+    def _books(self) -> list[dict]:
+        books = list(self.catalog.load()["books"].values())
+        return sorted(books, key=lambda r: ((r.get("subject") or "").lower(), r["title"].lower()))
+
+    # -- refresh and mapping -------------------------------------------------
+    def refresh(self, force: bool = False) -> dict:
+        with self._lock:
+            now = time.monotonic()
+            if not force and self._last is not None and now - self._last < THROTTLE:
+                return {"skipped": True}
+            self._last = now
+            if not self.folders and not self.catalog.path.exists():
+                return {"mapped": [], "unreadable": []}
+            try:
+                out = self.catalog.rescan(self.folders, on_drop=self.index.drop_book)
+            except Exception:
+                log.exception("library rescan failed")
+                return {"mapped": [], "unreadable": [], "error": True}
+            self._unreachable = [Path(p).name or str(p) for p in out["unreachable"] if Path(p) in self.folders]
+            out["mapped"], out["unreadable_books"] = [], []
+            fresh = set(out["new"]) | set(out["changed"])
+            for key, rec in list(self.catalog.load()["books"].items()):
+                if rec["status"] != "pending":
+                    continue
+                if rec["id"] not in fresh and (self.root / "books" / rec["id"] / "map.json").is_file() and rec["chapters"]:
+                    self._set(key, rec["sha256"], status="mapped")  # back from missing: map still valid
+                    continue
+                if self._map_book(key, rec):
+                    out["mapped"].append(rec["id"])
+                else:
+                    out["unreadable_books"].append(rec["id"])
+            return out
+
+    def _set(self, key: str, sha: str | None, **fields) -> bool:
+        with self.catalog.update() as state:
+            rec = state["books"].get(key)
+            if rec is None or rec["sha256"] != sha:
+                return False  # changed meanwhile; the next refresh deals with it
+            rec.update(fields)
+            return True
+
+    def _map_book(self, key: str, rec: dict) -> bool:
+        import pymupdf
+        book = rec["id"]
+        try:
+            if is_placeholder(os.stat(rec["path"])):
+                return False
+            doc = pymupdf.open(rec["path"])
+            try:
+                if not doc.is_pdf or doc.page_count < 1:
+                    raise ValueError("not a readable PDF")
+                texts: dict[int, str] = {}
+                rows: list[tuple[int, str, str]] = []
+                repaired = False
+                for n in range(1, doc.page_count + 1):
+                    text, origin = page_text(doc[n - 1])
+                    text = strip_page_number_lines(text)
+                    texts[n] = text
+                    rows.append((n, origin, text))
+                    repaired |= origin == "repaired"
+                heads = build_headings(doc)
+                pmap = page_map(doc)
+                caps = captions(doc, texts)
+                count = doc.page_count
+            finally:
+                doc.close()
+        except Exception:
+            log.warning("could not map book %s", book, exc_info=True)
+            self._set(key, rec["sha256"], status="unreadable")
+            return False
+        needs = [n for n, origin, _ in rows if origin == "none"]
+        chs = [{**c, "state": "mapped"} for c in chapters(heads, count)]
+        folder = self.root / "books" / book
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp = folder / f"map.json.{os.getpid()}.{threading.get_ident()}.tmp"
+        tmp.write_text(json.dumps({"headings": heads, "page_map": pmap, "captions": caps}), "utf-8")
+        os.replace(tmp, folder / "map.json")
+        self._maps.pop(book, None)
+        self.index.replace_map(book, heads, caps)
+        self.index.replace_pages(book, rows)
+        return self._set(key, rec["sha256"], status="mapped", pages=count, chapters=chs, needs_parse=needs,
+                         text_quality=_quality(count, len(needs), repaired))
+
+    def _map(self, book: str) -> dict:
+        path = self.root / "books" / book / "map.json"
+        try:
+            stamp = path.stat().st_mtime_ns
+        except OSError:
+            return {"headings": [], "page_map": [], "captions": []}
+        cached = self._maps.get(book)
+        if cached and cached[0] == stamp:
+            return cached[1]
+        data = json.loads(path.read_text("utf-8"))
+        self._maps[book] = (stamp, data)
+        return data
+
+    # -- status ----------------------------------------------------------------
+    def summary(self) -> dict:
+        books = [r for r in self.catalog.load()["books"].values() if r["status"] != "missing"]
+        return {"books": len(books), "setup_needed": self._settings() is None}
+
+    def status(self) -> dict:
+        state = self.catalog.load()
+        cfg = self._settings()
+        books = self._books()
+        needs: list[str] = [messages.unreachable(f) for f in self._unreachable]
+        for r in books:
+            sentence = {"not_downloaded": messages.not_downloaded, "unreadable": messages.unreadable,
+                        "access_denied": messages.access_denied, "missing": messages.missing}.get(r["status"])
+            if sentence:
+                needs.append(sentence(r["title"]))
+        mapped = [r for r in books if r["status"] == "mapped"]
+        unparsed = any(c["state"] != "parsed" for r in mapped for c in r["chapters"])
+        if not self.folders:
+            message = messages.no_folder()
+        elif cfg is None:
+            message = messages.setup_needed()
+        else:
+            message = messages.ready(len(mapped), tonight=unparsed and bool(state["helper"].get("installed")))
+            partial = sum(1 for r in mapped if r.get("text_quality") == "partial")
+            if partial:
+                message += " " + messages.headings_only(partial)
+        return {
+            "setup_needed": cfg is None,
+            "settings": None if cfg is None else {k: list(v) if isinstance(v, tuple) else v for k, v in vars(cfg).items()},
+            "folders": [str(f) for f in self.folders],
+            "books": [{"book": r["id"], "title": r["title"], "subject": r.get("subject"), "pages": r.get("pages"),
+                       "status": r["status"],
+                       "chapters_parsed": sum(1 for c in r["chapters"] if c["state"] == "parsed"),
+                       "chapters_total": len(r["chapters"]),
+                       "searchable": r["status"] == "mapped" and r.get("text_quality") in ("good", "spaced")}
+                      for r in books],
+            "message": message,
+            "needs_you": needs,
+        }
+
+    # -- lookups ---------------------------------------------------------------
+    def resolve_book(self, book: str) -> dict:
+        books = self._books()
+        query = (book or "").strip()
+        q = query.casefold()
+        for r in books:
+            if r["id"] == query or r["title"].casefold() == q:
+                return r
+        matches = [r for r in books if q and q in r["title"].casefold()]
+        present = [r for r in matches if r["status"] != "missing"]
+        if len(present) == 1 or (len(matches) == 1 and not present):
+            return (present or matches)[0]
+        remedy = "Use one of these titles or the book id from library_status."
+        if present:
+            raise DomainError("BOOK", messages.ambiguous_book(query, [r["title"] for r in present]), remedy)
+        raise DomainError("BOOK", messages.unknown_book(query, [r["title"] for r in books]), remedy)
+
+    def _usable(self, book: str) -> dict:
+        rec = self.resolve_book(book)
+        status = rec["status"]
+        if status == "mapped":
+            return rec
+        if status == "not_downloaded":
+            raise DomainError("NOT_DOWNLOADED", messages.not_downloaded(rec["title"]), "Ask me again once it has downloaded.")
+        if status == "pending":
+            raise DomainError("PENDING", messages.still_pending(rec["title"]), "Ask me again in a moment.")
+        sentence = {"missing": messages.missing, "access_denied": messages.access_denied}.get(status, messages.unreadable)
+        raise DomainError(status.upper(), sentence(rec["title"]), "Pick another book from library_status for now.")
+
+    @staticmethod
+    def _parsed(rec: dict, pdf: int) -> bool:
+        return any(c["pdf_start"] <= pdf <= c["pdf_end"] and c["state"] == "parsed" for c in rec["chapters"])
+
+    def _heading_index(self, heads: list[dict], section: str) -> int:
+        for i, h in enumerate(heads):
+            if h["id"] == section:
+                return i
+        raise DomainError("SECTION", messages.unknown_section(), "Call library_map to see its sections.")
+
+    def map(self, book: str, section: str | None = None, depth: int = 2, offset: int = 0, limit: int = 100) -> dict:
+        rec = self._usable(book)
+        m = self._map(rec["id"])
+        heads, pmap = m["headings"], m["page_map"]
+        if section is None:
+            top = min((h["level"] for h in heads), default=1)
+            chosen = [h for h in heads if h["level"] < top + depth]
+        else:
+            i = self._heading_index(heads, section)
+            base = heads[i]["level"]
+            chosen = [heads[i]]
+            for h in heads[i + 1:]:
+                if h["level"] <= base:
+                    break
+                if h["level"] <= base + depth:
+                    chosen.append(h)
+        page = chosen[offset:offset + limit]
+        return {"book": rec["id"], "title": rec["title"],
+                "headings": [{"id": h["id"], "level": h["level"], "title": h["title"][:_TITLE_CAP],
+                              "pdf_page": h["pdf_page"], "printed": printed_page(pmap, h["pdf_page"]),
+                              "parsed": self._parsed(rec, h["pdf_page"])} for h in page],
+                "total": len(chosen), "next_offset": _next(offset, limit, len(chosen))}
+
+    def search(self, query: str, book: str | None = None, offset: int = 0, limit: int = 20) -> dict:
+        clean = _CONTROL.sub(" ", query or "")
+        book_id = self.resolve_book(book)["id"] if book else None
+        hits, total = self.index.search(clean, book_id, offset, limit)
+        titles = {r["id"]: r["title"] for r in self._books()}
+        out = []
+        for h in hits:
+            m = self._map(h["book"])
+            heads = m["headings"]
+            if h["kind"] == "heading":
+                i = next((j for j, x in enumerate(heads) if x["id"] == h["ref"]), None)
+            else:
+                i = _enclosing(heads, h["pdf_page"])
+            out.append({"book": h["book"], "title": titles.get(h["book"], ""), "section_path": _path(heads, i),
+                        "pdf_page": h["pdf_page"], "printed": printed_page(m["page_map"], h["pdf_page"]),
+                        "kind": h["kind"], "snippet": (h["snippet"] or "")[:_SNIPPET_CAP]})
+        return {"hits": out, "total": total, "next_offset": _next(offset, limit, total)}
+
+    def _range(self, rec: dict, m: dict, section: str | None, pages: str | None):
+        """(first, last, start_title, stop_title, heading index) in PDF pages."""
+        heads, count = m["headings"], rec["pages"]
+        if section is not None and pages is not None:
+            raise DomainError("INPUT", "Ask for a section or a page range, not both.", "Drop one of them and ask again.")
+        if section is not None:
+            i = self._heading_index(heads, section)
+            h = heads[i]
+            nxt = next((x for x in heads[i + 1:] if x["level"] <= h["level"]), None)
+            last = max(h["pdf_page"], nxt["pdf_page"]) if nxt else h["end_page"]
+            n = h["end_page"] - h["pdf_page"] + 1
+            if n > MAX_PAGES:
+                raise DomainError("RANGE", messages.section_too_long(n), "Call library_map on it.")
+            return h["pdf_page"], min(last, count), h["title"], (nxt["title"] if nxt else None), i
+        if pages is None:
+            raise DomainError("INPUT", messages.nothing_to_read(), "Give a section id from library_map or a page range.")
+        mt = _PAGES.match(pages)
+        if not mt:
+            raise DomainError("RANGE", messages.bad_pages(), 'Use printed pages like "1040-1052", or "pdf:12-20" for PDF pages.')
+        a, b = int(mt.group(2)), int(mt.group(3) or mt.group(2))
+        if not mt.group(1):
+            pa, pb = pdf_page_for(m["page_map"], a), pdf_page_for(m["page_map"], b)
+            if pa is None or pb is None:
+                raise DomainError("RANGE", messages.page_not_found(a if pa is None else b),
+                                  'Use PDF pages instead, like "pdf:12-20".')
+            a, b = pa, pb
+        if a < 1 or b < a or b > count:
+            raise DomainError("RANGE", messages.bad_pages(), f"Use pages between 1 and {count} in PDF numbering.")
+        if b - a + 1 > MAX_PAGES:
+            raise DomainError("RANGE", messages.range_too_long(b - a + 1), "Ask for a smaller range.")
+        return a, b, None, None, _enclosing(heads, a)
+
+    def read(self, book: str, section: str | None = None, pages: str | None = None,
+             offset: int = 0, limit: int = 12000) -> dict:
+        rec = self._usable(book)
+        m = self._map(rec["id"])
+        first, last, start_title, stop_title, hi = self._range(rec, m, section, pages)
+        pmap = m["page_map"]
+        rows = {r["pdf_page"]: r for r in self.index.pages(rec["id"], first, last)}
+        parts, missing = [], []
+        for n in range(first, last + 1):
+            row = rows.get(n)
+            if row is None or row["origin"] == "none":
+                missing.append(n)
+                continue
+            text = row["text"] or ""
+            begin = 0
+            if start_title and n == first:
+                begin = _find(text, start_title) or 0
+            if stop_title and n == last:
+                cut = _find(text, stop_title, begin + len(start_title) if n == first else 0)
+                if cut is not None:
+                    text = text[:cut]
+            text = text[begin:].strip()
+            printed = printed_page(pmap, n)
+            marker = f"[p. {printed}]" if printed is not None else f"[pdf p. {n}]"
+            parts.append(f"{marker}\n{text}")
+        full = "\n\n".join(parts)
+        pf, pl = printed_page(pmap, first), printed_page(pmap, last)
+        out = {"book": rec["id"], "title": rec["title"], "section_path": _path(m["headings"], hi),
+               "pdf_pages": [first, last], "printed_pages": [pf, pl] if pf is not None and pl is not None else None,
+               "text": full[offset:offset + limit], "total_chars": len(full),
+               "next_offset": _next(offset, limit, len(full)), "missing_pages": missing, "parsing": False}
+        if missing:
+            out["message"] = messages.pages_without_text()
+        return out

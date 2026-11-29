@@ -66,3 +66,36 @@ def make_book():
             d.close()
         except Exception:
             pass
+
+
+GRAY_TOC = [[1, "Head and Neck", 30], [2, "Larynx", 35], [2, "Pharynx", 40],
+            [2, "Oesophagus", 45], [1, "Thorax", 50]]
+_FILLER = "The constrictor muscles overlap like stacked cups and close the cavity from above downwards."
+GRAY_BODY = {
+    40: "End of the larynx text with its folds and cartilages. Pharynx " + _FILLER + " " + _FILLER,
+    41: "Middle of the section on the pharyngeal wall and its layers. " + _FILLER,
+    45: "Last pharyngeal words before the next part begins. Oesophagus The oesophagus runs behind the trachea. " + _FILLER,
+}
+
+
+@pytest.fixture
+def books_dir(tmp_path, make_book):
+    """A Books folder with two subject folders and three small books."""
+    books = tmp_path / "Books"
+    (books / "Anatomy").mkdir(parents=True)
+    (books / "Physiology").mkdir()
+    make_book(pages=60, toc=GRAY_TOC, printed_offset=28, body=GRAY_BODY,
+              path=books / "Anatomy" / "Grays_Anatomy_for_Students.pdf")
+    make_book(pages=30, toc=[[1, "Upper Limb", 1], [1, "Lower Limb", 16]],
+              path=books / "Anatomy" / "Netter_Atlas_of_Human_Anatomy.pdf")
+    make_book(pages=12, toc=[[1, "Cells", 1], [1, "Membranes", 6]], body={3: ""},
+              path=books / "Physiology" / "Guyton_Physiology.pdf")
+    return books
+
+
+@pytest.fixture
+def lib(tmp_path, books_dir):
+    from ankiplusmcp.library import Library
+    library = Library(tmp_path / "library", [books_dir], tmp_path / "config" / "library-settings.json")
+    library.refresh(force=True)
+    return library
