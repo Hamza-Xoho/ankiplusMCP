@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -80,6 +81,17 @@ MAP_VERSION = 2
 MAX_RATE_SECONDS = 30.0  # a stored rate above this per page came from a stall; parse.py no longer records one
 
 
+_CLOUD_DIRS = ("Library/CloudStorage", "Library/Mobile Documents")
+
+
+def is_cloud_synced(path: str) -> bool:
+    """A file kept by a sync app (Google Drive, iCloud, Dropbox, OneDrive), which may take it offline."""
+    home = Path(os.path.expanduser("~"))
+    p = Path(path)
+    return (any(p.is_relative_to(home / d) for d in _CLOUD_DIRS)
+            or "GoogleDrive" in p.parts or any(part.startswith("GoogleDrive-") for part in p.parts))
+
+
 class Library:
     def __init__(self, root: Path, folders: list[Path], settings_path: Path, open_doc=None, ocr=None):
         self.root = Path(root)
@@ -97,6 +109,7 @@ class Library:
         self._fetching: list[str] = []
         self._maps: dict[str, tuple[int, dict]] = {}
         self.ocr = ocr or default_ocr
+        self._cloud = is_cloud_synced
         self._ondemand_lock = threading.Lock()
         self._ondemand: threading.Thread | None = None
         self._ondemand_again = False
@@ -208,14 +221,43 @@ class Library:
             rec.update(fields)
             return True
 
+    def local_copy(self, rec: dict) -> Path:
+        return self.root / "books" / rec["id"] / "book.pdf"
+
+    def readable_path(self, rec: dict) -> str:
+        """The library's own copy of a cloud-synced book when it has one, else the book where it is."""
+        copy = self.local_copy(rec)
+        return str(copy) if rec.get("id") and copy.is_file() else rec["path"]
+
+    def _copy_in(self, rec: dict) -> None:
+        """Copy a downloaded cloud-synced book into the library, so Drive taking it offline, a slow
+        Drive read or a privacy prompt for the Drive folder never stops reading it. Keyed by the
+        book's hash: a changed book is a new record with its own copy, and a dropped one takes its
+        copy with it. A failed copy (a full disk) just means the book is read where it is."""
+        copy = self.local_copy(rec)
+        if copy.is_file() or not self._cloud(rec["path"]):
+            return
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        tmp = copy.with_name(f"book.pdf.{os.getpid()}.{threading.get_ident()}.tmp")
+        try:
+            shutil.copyfile(rec["path"], tmp)
+            os.replace(tmp, copy)
+        except PermissionError:
+            tmp.unlink(missing_ok=True)
+            raise
+        except OSError:
+            log.warning("could not copy book %s into the library; reading it in place", rec["id"], exc_info=True)
+            tmp.unlink(missing_ok=True)
+
     def _map_book(self, key: str, rec: dict) -> str:
         import pymupdf
         book = rec["id"]
         try:
-            if is_placeholder(os.stat(rec["path"])):  # Drive took it back offline: never open it
-                self._set(key, rec["sha256"], status="not_downloaded")
+            if not self.local_copy(rec).is_file() and is_placeholder(os.stat(rec["path"])):
+                self._set(key, rec["sha256"], status="not_downloaded")  # never open a Drive placeholder
                 return "not_downloaded"
-            doc = (self._open or pymupdf.open)(rec["path"])
+            self._copy_in(rec)
+            doc = (self._open or pymupdf.open)(self.readable_path(rec))
             try:
                 if not doc.is_pdf or doc.page_count < 1:
                     raise ValueError("not a readable PDF")

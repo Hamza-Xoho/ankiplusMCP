@@ -12,6 +12,8 @@ Claude Desktop extension and the skill zip attached.
   get better backs with book page citations, or a book section can be the
   source itself, with a plan shown first. See
   [Use your textbooks](docs/students.md#use-your-textbooks).
+  Books in Google Drive, iCloud or another sync folder are copied into
+  AnkiPlus's data folder once they have downloaded, and read from there.
 
 ## 0.3.8 (2026-11-29)
 

@@ -243,8 +243,9 @@ class Sources:
         relative = f'media/book-{rec["id"]}-{name}.png'
         import pymupdf
         try:
-            if is_placeholder(os.stat(rec['path'])): raise OSError('not downloaded')  # never trigger a Drive download
-            doc = pymupdf.open(rec['path'])  # read only; nothing is written next to the book
+            path = self.library.readable_path(rec)  # the library's own copy of a Drive book
+            if path == rec['path'] and is_placeholder(os.stat(path)): raise OSError('not downloaded')  # never trigger a Drive download
+            doc = pymupdf.open(path)  # read only; nothing is written next to the book
         except Exception:
             raise DomainError('BOOK','That book could not be opened just now.','Ask again in a moment.')
         with doc:

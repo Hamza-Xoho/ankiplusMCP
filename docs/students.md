@@ -104,7 +104,10 @@ It only reads them and never changes or uploads them.
 
 If your books are in **Google Drive**, they need to be on your Mac, not only in
 the cloud. In Finder, right-click the Books folder and choose **Make available
-offline**. Claude tells you if a book is still waiting to download.
+offline**. Claude tells you if a book is still waiting to download. Once a
+book has downloaded, AnkiPlus keeps its own copy in its data folder, so it can
+still read the book if Drive later takes it back online-only. The copies take
+about as much space as the books themselves.
 
 ## 6. Updating
 

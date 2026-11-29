@@ -370,3 +370,50 @@ def test_an_older_map_is_remapped_keeping_ocr_pages_and_parsed_chapters(blank_li
     assert _chapter(lib, bid, 1)["state"] == "parsed" and _chapter(lib, bid, 2)["state"] == "mapped"
     assert lib.search("constrictor", None, 0, 5)["total"] == 2
     assert lib.refresh(force=True, wait=None)["mapped"] == []  # current maps are left alone
+
+
+def _cloud_lib(tmp_path, make_book, cloud=True):
+    from ankiplusmcp.library import Library
+    books = tmp_path / "Books"
+    (books / "Anatomy").mkdir(parents=True)
+    src = books / "Anatomy" / "Scanned_Notes.pdf"
+    make_book(pages=8, toc=[[1, "Pharynx", 1], [1, "Larynx", 5]], body=BLANKS, path=src)
+    lib = Library(tmp_path / "library", [books], tmp_path / "config" / "library-settings.json")
+    lib._cloud = lambda path: cloud
+    lib.refresh(force=True, wait=None)
+    (rec,) = lib.catalog.load()["books"].values()
+    return lib, rec, src
+
+
+def test_cloud_synced_books_are_copied_and_read_from_the_copy(tmp_path, make_book, monkeypatch):
+    import ankiplusmcp.library.parse as parse_mod
+    lib, rec, src = _cloud_lib(tmp_path, make_book)
+    copy = lib.root / "books" / rec["id"] / "book.pdf"
+    assert copy.read_bytes() == src.read_bytes() and lib.readable_path(rec) == str(copy)
+    # Drive evicts the original to an online-only placeholder: parsing still works from the copy
+    monkeypatch.setattr(parse_mod, "is_placeholder", lambda st: True)
+    assert parse_chapter(lib, rec["id"], 1, ocr=lambda p: "Constrictor muscles of the wall")
+    assert lib.search("constrictor", None, 0, 5)["total"] == 2
+
+
+def test_local_books_are_not_copied(tmp_path, make_book):
+    lib, rec, src = _cloud_lib(tmp_path, make_book, cloud=False)
+    assert not (lib.root / "books" / rec["id"] / "book.pdf").exists() and lib.readable_path(rec) == str(src)
+
+
+def test_a_changed_book_gets_a_new_copy_and_the_old_one_goes(tmp_path, make_book):
+    lib, rec, src = _cloud_lib(tmp_path, make_book)
+    make_book(pages=9, toc=[[1, "Pharynx", 1]], path=src)
+    lib.refresh(force=True, wait=None)
+    (new,) = lib.catalog.load()["books"].values()
+    assert new["id"] != rec["id"] and not (lib.root / "books" / rec["id"]).exists()
+    assert (lib.root / "books" / new["id"] / "book.pdf").read_bytes() == src.read_bytes()
+
+
+def test_cloud_paths_are_recognised(tmp_path, monkeypatch):
+    from ankiplusmcp.library.library import is_cloud_synced
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert is_cloud_synced(str(tmp_path / "Library/CloudStorage/GoogleDrive-x/My Drive/Books/a.pdf"))
+    assert is_cloud_synced(str(tmp_path / "Library/Mobile Documents/com~apple~CloudDocs/a.pdf"))
+    assert is_cloud_synced("/Volumes/GoogleDrive/My Drive/a.pdf")
+    assert not is_cloud_synced(str(tmp_path / "Documents/Books/a.pdf"))

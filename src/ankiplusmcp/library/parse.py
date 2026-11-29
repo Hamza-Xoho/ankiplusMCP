@@ -116,15 +116,17 @@ def _parse(library, book_id: str, n: int, ocr, cancel) -> str:
 
 def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
     import pymupdf
-    try:
-        st = os.stat(rec["path"])
-    except PermissionError:
-        return _denied(library, key, rec)
-    except OSError:
-        return "gone"  # moved or removed: the next refresh records that
-    if is_placeholder(st):  # Drive took it back offline: never open it
-        library._set(key, rec["sha256"], status="not_downloaded")
-        return "gone"
+    path = library.readable_path(rec)
+    if path == rec["path"]:  # no copy of its own: read the book where it is
+        try:
+            st = os.stat(path)
+        except PermissionError:
+            return _denied(library, key, rec)
+        except OSError:
+            return "gone"  # moved or removed: the next refresh records that
+        if is_placeholder(st):  # Drive took it back offline: never open it
+            library._set(key, rec["sha256"], status="not_downloaded")
+            return "gone"
     first, last = ch["pdf_start"], ch["pdf_end"]
     stored = {r["pdf_page"]: r for r in library.index.pages(rec["id"], first, last)}
     rows: list[tuple[int, str, str]] = []
@@ -143,9 +145,9 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
             if doc is None:
                 try:
                     if library._open is None:
-                        with open(rec["path"], "rb"):  # a privacy refusal surfaces here as PermissionError
+                        with open(path, "rb"):  # a privacy refusal surfaces here as PermissionError
                             pass
-                    doc = (library._open or pymupdf.open)(rec["path"])
+                    doc = (library._open or pymupdf.open)(path)
                 except PermissionError:
                     return _denied(library, key, rec)
             cold = ocr is default_ocr and id(ocr) not in _warm
