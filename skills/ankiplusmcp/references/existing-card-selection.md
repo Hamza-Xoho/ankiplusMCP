@@ -5,12 +5,12 @@
 Search all decks unless the user restricts them. Search concepts within that scope,
 not every field of every note. A collection can hold several shared decks (a Step
 deck, a subject deck such as an anatomy collection); search every one of them, not
-just the most familiar.
+just the most familiar. AnkiHub priority applies to suitable cards only.
+A linked but irrelevant, ambiguous or contradictory card does not earn selection.
 
 A search that returns exactly its limit has probably been cut off. Page through it
 or narrow it before deciding a requirement is uncovered or choosing among
-candidates, and say so in the record if you stopped early. AnkiHub priority applies to suitable cards only.
-A linked but irrelevant, ambiguous or contradictory card does not earn selection.
+candidates, and say so in the record if you stopped early.
 
 Use the installed Anki MCP's actual capabilities. With the AnkiHub add-on active,
 its search extensions may identify linked notes. A documented non-empty-ID search

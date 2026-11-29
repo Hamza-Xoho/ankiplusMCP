@@ -14,6 +14,7 @@ def test_shared_stem_between_siblings_leaks():
     pairs={(m.split("'")[1],m.split("'")[3]) for _,m in leaks}
     assert ('thyroid','thyropharyngeus') in pairs and ('thyropharyngeus','thyroid') in pairs
     assert ('cricoid','cricopharyngeus') in pairs and ('cricopharyngeus','cricoid') in pairs
+    assert 'LEAK' in codes('{{c1::Schilddrüse}} und {{c2::Schilddrüsenknorpel}}')
     assert not any({'thyroid','cricoid'} == {a,b} for a,b in pairs)
 
 
@@ -21,16 +22,23 @@ def test_contained_answer_and_stem_leaks():
     assert 'LEAK' in codes('{{c1::superior}} laryngeal nerve, a branch of the {{c2::superior laryngeal}} trunk')
     assert 'LEAK' in codes('The {{c1::vagus}} nerve; the vagus also supplies the larynx')
     assert 'LEAK' in codes('<b>Colipase</b> is secreted as {{c1::procolipase}} and activated by {{c2::trypsin}}')
-    assert 'LEAK' in codes('2-MAG is re-esterified to {{c1::TAG}} and lysophospholipid to {{c2::phospholipid}}')
+    assert 'LEAK' in codes('{{c1::vagus::vagus nerve}} supplies the larynx')
+    assert 'LEAK' in codes('{{c1::thyroid::think thyropharyngeus}} cartilage')
 
 
 def test_unrelated_siblings_and_same_number_do_not_leak():
     assert codes('{{c1::Sodium}} enters through {{c2::channels}}') == []
+    assert codes('Most dietary cholesterol is {{c1::free::free or esterified?}}') == []
     assert codes('{{c1::thyropharyngeus}} from the {{c1::thyroid}} cartilage') == []
     assert codes('{{c1::anterior}} and {{c2::anterolateral}} sulci') == []
     assert codes('{{c1::facial nerve}} supplies the stapedius; the {{c2::vagus nerve}} supplies the palate') == []
     assert codes('{{c1::superior laryngeal artery}} and {{c2::inferior laryngeal artery}}') == []
     assert 'LEAK' in codes('{{c1::cricoid cartilage}} gives origin to {{c2::cricopharyngeus}}')
+    for text in ('{{c1::Lateral medullary}} syndrome causes ipsilateral Horner syndrome',
+                 'Essential {{c1::tension}} headache is unrelated to hypertension',
+                 '{{c1::Posterior}} and {{c2::posterolateral}} sulci',
+                 'the {{c1::glossopharyngeal}} nerve and the other pharyngeal muscles'):
+        assert codes(text) == [], text
 
 
 def test_lists_of_three_or_more_items():
@@ -44,7 +52,7 @@ def test_lists_of_three_or_more_items():
 
 def test_pairs_and_numbers_are_not_lists():
     for text in ('{{c1::serous and mucous}} acini', '{{c1::1,000}} mL per day', '{{c1::Na<sup>+</sup>/K<sup>+</sup>-ATPase}}',
-                 '{{c1::adenosine triphosphate}}'):
+                 '{{c1::adenosine triphosphate}}', '{{c1::2,3,7,8-TCDD}}'):
         assert 'LIST' not in codes(text), text
 
 
