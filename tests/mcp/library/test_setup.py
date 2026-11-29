@@ -70,7 +70,9 @@ def test_no_folder_message_depends_on_install(monkeypatch):
     assert "Settings" in desktop and "Extensions" in desktop and "Books folder" in desktop and "npx" not in desktop
     monkeypatch.delenv("ANKIPLUSMCP_INSTALL")
     code = messages.no_folder()
-    assert "npx ankiplusmcp init --books" in code and "Extensions" not in code
+    assert "--books" in code and "init" in code and "Extensions" not in code
+    assert "npx ankiplusmcp init" not in code  # not the documented install form; a bare init drops lecture folders
+    assert "lecture folders" in code
 
 
 def test_status_no_folder_uses_install_sentence(tmp_path, monkeypatch):

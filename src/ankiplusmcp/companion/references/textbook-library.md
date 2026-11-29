@@ -10,13 +10,17 @@ When `library_status` says setup is needed, set it up as a short, friendly chat,
 one question at a time, in everyday words: what they study from (slides, textbooks
 or both); where their textbooks are; if both, which one their exam follows when
 the slides and a book disagree; and whether deck and tag names should copy what
-their Anki already does. Ask only what's still unknown. A later "change my
+their Anki already does. If it helps, ask what they're studying now and save it
+as `current_subjects`; that decides which books are read first. Ask only what's
+still unknown. A later "change my
 settings" or "I got a new textbook" reruns just that part.
 
 No tool can choose the books folder. It is picked in the host: in Claude Desktop,
-Settings → Extensions → AnkiPlus → Books folder; in Claude Code,
-`npx ankiplusmcp init --books <folder>`, then a restart. Tell the student where,
-then confirm what `library_status` finds.
+Settings → Extensions → AnkiPlus → Books folder; in Claude Code, by running
+the `init` command they installed with again, keeping their `--source-root`
+lecture folders and adding `--books <folder>`, then restarting (init rebuilds the
+server entry from the flags it's given, so leaving the lecture folders out drops
+them). Tell the student where, then confirm what `library_status` finds.
 
 Save the answers with `save_library_settings`. Then, while the student is still
 there, call `start_overnight_reading` and tell them to click Allow if their Mac
@@ -35,7 +39,9 @@ Start from the map (`library_map`) or a search (`search_library`), then read onl
 the sections a requirement needs with `read_section`. Don't page through whole
 chapters to be thorough; the headings usually tell you where to look. A section
 that hasn't been read in full yet is read when you ask for it, so book work never
-needs to wait for the night.
+needs to wait for the night: `read_section` may answer that it's reading those
+pages now (`parsing: true`) and to ask again shortly. That is not missing
+content; come back for it before deciding what the section says.
 
 Cite books as `Book Ed p. <printed>` (for example "Gray's 3e p. 1051"), using the
 printed page from the `[p. N]` markers, not the PDF page. Where a page has no
@@ -67,7 +73,9 @@ a rough card count for each, and what you'd leave out as detail. Wait for "go" o
 A textbook holds far more than an exam asks. What usually earns a card: bold or
 defined terms, clinical boxes, tables, labelled figures (as occlusions) and the
 main relationships (supply, drainage, relations, actions). Comprehensive detail
-stays out unless the student asks for it. Other books may still enrich the backs.
+stays out unless the student asks for it. Other books may still enrich the backs;
+when they disagree with the source book, the saved `conflict_rule` applies here
+too (book-mode students default to `book`).
 
 Extras follow [card quality](card-quality.md): a short why, a case or image where
 it helps, then the page cite. A textbook makes it easy to paste a paragraph; don't.
