@@ -25,6 +25,8 @@ def test_real_stdio_discovery_cards_errors_and_images(tmp_path):
                 assert not result.isError
                 bad=await session.call_tool('save_cards',{'workspace':w,'cards':[{'id':'n1','fields':{'Text':'x'}}],'expected_revision':0})
                 assert bad.isError and bad.structuredContent['error']['code']=='STALE'
+                latest=await session.call_tool('save_cards',{'workspace':w,'cards':[{'id':'n1','fields':{'Text':'{{c1::Sodium}} crosses a channel'}}],'expected_revision':'latest'})
+                assert not latest.isError
                 bad=await session.call_tool('read_artifact',{'workspace':w,'artifact':'../secret'})
                 assert bad.isError
                 result=await session.call_tool('render_cards',{'workspace':w})
