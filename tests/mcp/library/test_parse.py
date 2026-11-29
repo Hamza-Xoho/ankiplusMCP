@@ -417,3 +417,10 @@ def test_cloud_paths_are_recognised(tmp_path, monkeypatch):
     assert is_cloud_synced(str(tmp_path / "Library/Mobile Documents/com~apple~CloudDocs/a.pdf"))
     assert is_cloud_synced("/Volumes/GoogleDrive/My Drive/a.pdf")
     assert not is_cloud_synced(str(tmp_path / "Documents/Books/a.pdf"))
+
+
+def test_no_copy_when_the_disk_is_nearly_full(tmp_path, make_book, monkeypatch):
+    import ankiplusmcp.library.library as library_mod
+    monkeypatch.setattr(library_mod, "COPY_KEEP_FREE", 1 << 60)
+    lib, rec, src = _cloud_lib(tmp_path, make_book)
+    assert rec["status"] == "mapped" and lib.readable_path(rec) == str(src)

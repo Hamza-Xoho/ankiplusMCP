@@ -82,6 +82,7 @@ MAX_RATE_SECONDS = 30.0  # a stored rate above this per page came from a stall; 
 
 
 _CLOUD_DIRS = ("Library/CloudStorage", "Library/Mobile Documents")
+COPY_KEEP_FREE = 10 * 1024 ** 3  # never let a book copy leave less than this free on the disk
 
 
 def is_cloud_synced(path: str) -> bool:
@@ -238,6 +239,9 @@ class Library:
         if copy.is_file() or not self._cloud(rec["path"]):
             return
         copy.parent.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(copy.parent).free - os.stat(rec["path"]).st_size < COPY_KEEP_FREE:
+            log.warning("not copying book %s into the library: the disk is nearly full", rec["id"])
+            return
         tmp = copy.with_name(f"book.pdf.{os.getpid()}.{threading.get_ident()}.tmp")
         try:
             shutil.copyfile(rec["path"], tmp)

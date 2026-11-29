@@ -107,7 +107,8 @@ the cloud. In Finder, right-click the Books folder and choose **Make available
 offline**. Claude tells you if a book is still waiting to download. Once a
 book has downloaded, AnkiPlus keeps its own copy in its data folder, so it can
 still read the book if Drive later takes it back online-only. The copies take
-about as much space as the books themselves.
+about as much space as the books themselves, and AnkiPlus
+stops copying if your disk would drop below 10 GB free.
 
 ## 6. Updating
 
