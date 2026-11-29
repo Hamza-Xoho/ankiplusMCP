@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## Unreleased
+## 0.3.8 (2026-11-29)
 
 - Rerunning `init` upgrades a companion skill that any earlier release
   installed, without `--force`, even when the install record has no
@@ -14,6 +14,10 @@ Claude Desktop extension and the skill zip attached.
 - A replaced skill copy is backed up in AnkiPlus's data folder
   (`skill-backups/`) instead of beside the skill, where Claude showed it as a
   second skill.
+
+Merged:
+
+- Upgrade a released skill copy without --force (#12)
 
 ## 0.3.7 (2026-11-29)
 
