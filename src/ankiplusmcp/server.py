@@ -202,8 +202,8 @@ class API:
         """Suggest lecture deck identity/tags from filename or explicit course/number/title. Supply deck names from Anki MCP to detect reuse. No deck is created."""
         return self.s.resolve_target(filename,course,number,title,subject,system,existing_decks,legacy)
 
-    def save_cards(self, workspace: Workspace, cards: Annotated[list[Card],Field(min_length=1,max_length=500)], expected_revision: Revision) -> dict:
-        """Atomically replace workspace cards with typed drafts or existing-note snapshots. Supply current revision; existing-note updates require note_id."""
+    def save_cards(self, workspace: Workspace, cards: Annotated[list[Card],Field(min_length=1,max_length=500)], expected_revision: Revision | Literal['latest']) -> dict:
+        """Atomically replace workspace cards with typed drafts or existing-note snapshots. expected_revision is the current revision, or \"latest\" when the call carries the whole card set (extraction, renders and other jobs also advance the revision, so a number read earlier can go stale). Existing-note updates require note_id."""
         return self.s.save_cards(workspace,[c.model_dump() for c in cards],expected_revision)
 
     def get_cards(self, workspace: Workspace, ids: Ids=None, offset: Offset=0, limit: Limit=20) -> dict:

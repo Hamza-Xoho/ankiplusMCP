@@ -145,3 +145,15 @@ def test_render_with_system_chrome(tmp_path):
     result=wait(s,w,s.render_cards(w),timeout=90)
     assert s.image_bytes(w,result['sheets'][0]['fronts']).startswith(b'\x89PNG')
     s.close()
+
+
+def test_save_cards_latest_survives_revisions_bumped_by_other_work(tmp_path):
+    s = Service(tmp_path/'work',[tmp_path]); w = s.store.create('cards')['id']
+    stale = s.store.get(w)['revision']
+    with s.store.edit(w): pass            # extraction, renders and jobs also advance the revision
+    with pytest.raises(DomainError) as caught: s.save_cards(w,[card()],stale)
+    assert caught.value.code == 'STALE'
+    saved = s.save_cards(w,[card()],'latest')
+    assert saved['saved'] == 1 and saved['revision'] == s.store.get(w)['revision']
+    assert s.get_cards(w)['cards'][0]['id'] == 'n1'
+    s.close()

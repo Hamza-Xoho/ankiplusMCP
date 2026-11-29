@@ -425,7 +425,10 @@ and it does not assign the target to your saved cards automatically.
 
 **Use it to:** save drafts or snapshots of existing Anki notes locally.
 
-**Inputs:** `workspace`, complete `cards` list (1–500), `expected_revision`.
+**Inputs:** `workspace`, complete `cards` list (1–500), `expected_revision`
+(the current revision, or `"latest"` when the call carries the whole card set:
+extraction, renders and other jobs also advance the revision, so a number read
+earlier can go stale; use the number when merging into cards you just read).
 **Returns:** new `revision` and number `saved`. **Replaces the entire set**;
 merge retained cards into the input if you are adding or editing a subset.
 

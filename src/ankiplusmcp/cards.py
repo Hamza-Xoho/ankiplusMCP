@@ -23,7 +23,8 @@ class Cards:
         for card in parsed:
             if card['notetype'] is None: card['notetype'] = self.profile.note_type
         if len({c['id'] for c in parsed}) != len(parsed): raise DomainError('CARD','Duplicate card IDs.')
-        with self.store.edit(workspace,expected_revision) as state:
+        guard = None if expected_revision == 'latest' else expected_revision
+        with self.store.edit(workspace,guard) as state:
             for card in parsed:
                 for media in card['media']:
                     self.image_bytes(workspace,media['path'])
