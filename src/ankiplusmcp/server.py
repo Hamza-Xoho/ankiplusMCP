@@ -28,6 +28,10 @@ GUIDANCE_TOPICS=('overview','companion',*COMPANION_REFERENCES,'quality','maintai
 GuidanceTopic=Literal['overview','companion','card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','quality','maintainer','student']
 COMPANION_NOTE=('<!-- Served by the AnkiPlus MCP. Links to references/<name>.md below are available as '
                 'get_guidance topics with the same name (for example topic "card-quality"). -->\n')
+# Bridged hosts (remote-device proxies, some non-Claude harnesses) drop MCP server instructions, so the
+# pointer to the companion guidance also rides in entry-point results and descriptions, which always arrive.
+GUIDANCE_HINT=('If the ankiplusmcp companion skill is not loaded in this session, call get_guidance topic "companion" '
+               'before choosing, writing or reviewing cards.')
 
 
 def _ocr_status():
@@ -42,13 +46,13 @@ class API:
     def __init__(self, service): self.s=service
 
     def capabilities(self) -> dict:
-        """Inspect supported helpers, installed prerequisites and the separate Anki MCP dependency."""
+        """Inspect supported helpers, installed prerequisites and the separate Anki MCP dependency. For card work without the ankiplusmcp skill loaded, read get_guidance topic "companion" first."""
         dependencies={}
         for name in ('mcp','PyMuPDF','pillow','playwright'):
             try: dependencies[name]=importlib.metadata.version(name)
             except importlib.metadata.PackageNotFoundError: dependencies[name]=None
         browser=doctor.resolve_browser(self.s.browser)
-        return {'server':'ankiplusmcp','version':importlib.metadata.version('ankiplusmcp'),'transport':'stdio',
+        return {'server':'ankiplusmcp','guidance':GUIDANCE_HINT,'version':importlib.metadata.version('ankiplusmcp'),'transport':'stdio',
                 'anki_connection':'separate_host_dependency','anki_operations':False,
                 'dependencies':dependencies,'ocr':_ocr_status(),'tesseract_available':doctor.have('tesseract'),'chromium_available':browser is not None,'browser':browser,
                 'guidance_topics':list(GUIDANCE_TOPICS),
@@ -73,18 +77,18 @@ class API:
     def create_workspace(self, mode: Literal['lecture','cards']='cards', source_path: str | None=None,
                          text: Annotated[str,Field(max_length=1000000)] | None=None,
                          cards: Annotated[list[Card],Field(max_length=500)] | None=None) -> dict:
-        """Create an isolated workspace from a local source, pasted text, or existing cards supplied by Anki MCP. Returns its explicit ID."""
+        """Create an isolated workspace from a local source, pasted text, or existing cards supplied by Anki MCP. Returns its explicit ID. If the ankiplusmcp skill is not loaded, read get_guidance topic "companion" before drafting."""
         w=self.s.store.create(mode,source_path,text)
         if cards: self.s.save_cards(w['id'],[c.model_dump() for c in cards],0)
-        return self.s.store.get(w['id'])
+        return self.get_workspace(w['id'])
 
     def list_workspaces(self, offset: Offset=0, limit: Limit=20) -> dict:
-        """List resumable workspaces; no global active-workspace pointer is used."""
-        return self.s.store.list(offset,limit)
+        """List resumable workspaces; no global active-workspace pointer is used. If the ankiplusmcp skill is not loaded, read get_guidance topic "companion" before resuming card work."""
+        return {**self.s.store.list(offset,limit),'guidance':GUIDANCE_HINT}
 
     def get_workspace(self, workspace: Workspace) -> dict:
         """Read workspace mode, source provenance and revision for mutation preconditions."""
-        return self.s.store.get(workspace)
+        return {**self.s.store.get(workspace),'guidance':GUIDANCE_HINT}
 
     def extract_source(self, workspace: Workspace, slides: str | None=None) -> dict:
         """Extract a PDF/text/Markdown source and OCR embedded figures. Optional slides use 1-based ranges such as 2-5,8. Returns a job ID."""
@@ -236,8 +240,7 @@ async def resolve_roots(server, store):
 
 INSTRUCTIONS=('Mechanical helpers for making and improving Anki cards from lecture material: extraction, OCR, image occlusion, '
               'checks, previews and write payloads. A separate Anki MCP does every collection read and write. '
-              'Before card work, if no ankiplusmcp skill is loaded, read get_guidance topic "companion" for how to choose, '
-              'write and review cards. Choose tools according to the user request; there is no mandatory pipeline.')
+              +GUIDANCE_HINT+' Choose tools according to the user request; there is no mandatory pipeline.')
 
 
 def create_server(service, update_notice=None):
