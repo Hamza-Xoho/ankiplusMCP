@@ -13,7 +13,7 @@ current behaviour.
 | [Connect Claude to Anki](connect-anki.md) | Add the Anki MCP that reads and changes your collection. |
 | [Installation and configuration](setup.md) | Register a host, choose profiles/browsers, configure folders or troubleshoot. |
 | [Worked study workflow](study-workflow.md) | Reuse existing cards, draft gaps, inspect previews and approve an Anki handoff. |
-| [All 33 tools](tools.md) | Look up inputs, outputs, examples, limits and implementation paths. |
+| [All 41 tools](tools.md) | Look up inputs, outputs, examples, limits and implementation paths. |
 
 ## Understanding and contributing
 

@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Setup](setup.md) · [Developer architecture](developer-guide.md)
 
-These are the **33 MCP tools** registered by [server.py](../src/ankiplusmcp/server.py).
+These are the **41 MCP tools** registered by [server.py](../src/ankiplusmcp/server.py).
 Students normally ask their assistant for an outcome; the assistant makes these
 calls. Developers can use this reference to understand the same calls and follow
 them into the code. The tools do no model inference and no Anki collection I/O.
@@ -79,7 +79,7 @@ It does not test a live Anki connection. No workspace is required.
 The server's instructions tell hosts without the `ankiplusmcp` skill to read `companion` before card work.
 
 **Inputs:** `topic`: `overview` (default); `companion` (the full [companion skill](../skills/ankiplusmcp/SKILL.md))
-and its references `card-quality`, `existing-card-selection`, `reviewing-existing-cards` and `diagram-cards`;
+and its references `card-quality`, `existing-card-selection`, `reviewing-existing-cards`, `diagram-cards` and `textbook-library`;
 or the legacy `quality`, `maintainer` and `student` rubrics.
 **Returns:** topic, bounded guidance text and `optional: true`.
 
@@ -245,6 +245,103 @@ PyMuPDF image placements or whole-page rectangles, checks raster bounds before
 allocation, and writes PNGs under `exports/<id>/`. It does not add these exports
 to `list_figures`, run OCR or save cards. Large job results may require reading
 the manifest through `read_artifact`.
+
+## Textbook library
+
+The library reads PDFs in the student's Books folders (chosen only in the host:
+the `.mcpb` **Books folder** field, `init --books DIR`, `--books DIR` or
+`ANKIPLUS_BOOKS_FOLDERS`; no tool adds a folder). It maps every book at once
+(bookmarks, detected headings, printed page numbers, figure captions) and reads
+chapters fully later, overnight on macOS or on demand. Books are never changed or
+uploaded. Library results carry plain `message` and `needs_you` sentences meant
+to be passed to the student as written; while setup is unfinished they also carry
+`setup_needed: true`. The companion's `textbook-library` guidance covers how to
+use them. Implementation: [library/](../src/ankiplusmcp/library/).
+
+### library_status
+
+**Use it to:** see whether the library is set up and how far reading has got.
+
+**Inputs:** none. **Returns:** `setup_needed`, saved `settings`, the books folders,
+each book with its status, chapters parsed and whether it is searchable,
+`message`, a plain reading-time `estimate` and the `needs_you` sentences.
+
+**Example:** `library_status {}`.
+
+### save_library_settings
+
+**Use it to:** store the setup chat's answers. Only the fields given change.
+
+**Inputs:** optional `study_mode` (`slides`, `books`, `both`), `conflict_rule`
+(`slides`, `book`, `ask`), `current_subjects` (orders the overnight reading) and
+`parser` (`local`, `llamaparse`). Setting `study_mode` first also sets the
+matching conflict rule, except for `both`. **Returns:** the library status.
+
+**Example:** `save_library_settings {"study_mode":"slides"}`.
+
+### start_overnight_reading
+
+**Use it to:** install the macOS overnight reader and run a short first pass while
+the student can click **Allow** on any macOS access prompt (a "Background item
+added" notice is expected). Elsewhere, or when it cannot be installed, books are
+read while Claude is open.
+
+**Inputs:** none. **Returns:** `installed` and a `message` to pass on.
+
+**Example:** `start_overnight_reading {}`.
+
+### library_map
+
+**Use it to:** see a book's heading tree before reading anything.
+
+**Inputs:** `book` (id or title fragment), optional `section` (heading id),
+`depth=2` (1–4), `offset=0`, `limit=100` (1–200). **Returns:** `headings` with id, level,
+title (up to 120 characters), PDF and printed page and whether that part is fully read; `total`,
+`next_offset`.
+
+**Example:** `library_map {"book":"Gray","depth":1}`.
+
+### search_library
+
+**Use it to:** find where a topic is in the books.
+
+**Inputs:** `query`, optional `book`, `offset=0`, `limit=20` (max 50).
+**Returns:** `hits` with book, section path, PDF and printed page, kind
+(heading, caption or text) and a short snippet. Headings rank first.
+
+**Example:** `search_library {"query":"pharyngeal plexus"}`.
+
+### read_section
+
+**Use it to:** read one section or page range, with `[p. N]` printed page markers
+for citations.
+
+**Inputs:** `book`, and a `section` id or `pages` (`"1040-1052"` printed or
+`"pdf:12-20"`), `offset=0`, `limit=12000` (max 24,000). **Returns:** `text`,
+section path, PDF and printed page range, `total_chars`, `next_offset` and
+`missing_pages`. When pages are not read yet it starts reading them, sets
+`parsing: true` and gives a `message`; ask again shortly.
+
+**Example:** `read_section {"book":"Gray","pages":"1040-1045"}`.
+
+### list_book_figures
+
+**Use it to:** find a book's figures by caption.
+
+**Inputs:** `book`, optional `section`, `offset=0`, `limit=20`. **Returns:**
+`figures` with a figure id, label, caption and PDF and printed page.
+
+**Example:** `list_book_figures {"book":"Gray","section":"SECTION"}`.
+
+### get_book_figure
+
+**Use it to:** bring a book figure into a workspace for viewing, OCR or occlusion.
+
+**Inputs:** `workspace`, `figure` (from `list_book_figures`), `zoom=3` (1–6).
+**Returns:** a PNG `artifact` (the figure's largest image, or the whole page) to
+use with `get_image`, `ocr_image` or `build_occlusion`.
+
+**Example:** `get_book_figure {"workspace":"WORKSPACE","figure":"FIGURE"}`.
 
 ## Images and occlusions
 

@@ -24,14 +24,16 @@ const UNINSTALL_SWITCHES = new Set(['--yes', '--dry-run', '--json']);
 class UsageError extends Error {}
 
 function parse(argv, switches) {
-  const flags = { sourceRoots: [] };
+  const flags = { sourceRoots: [], books: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (switches.has(arg)) { flags[arg.slice(2)] = true; continue; }
-    if (arg === '--source-root' || VALUE_FLAGS.has(arg)) {
+    if (arg === '--source-root' || arg === '--books' || VALUE_FLAGS.has(arg)) {
       const value = argv[i += 1];
       if (value === undefined) throw new UsageError(`${arg} needs a value.`);
-      if (arg === '--source-root') flags.sourceRoots.push(value); else flags[arg.slice(2)] = value;
+      if (arg === '--source-root') flags.sourceRoots.push(value);
+      else if (arg === '--books') flags.books.push(value);
+      else flags[arg.slice(2)] = value;
       continue;
     }
     throw new UsageError(`Unknown option ${arg}.`);
@@ -49,6 +51,7 @@ function serverFlags(flags, io) {
   const args = [];
   if (flags['workspace-root']) args.push('--workspace-root', absolute(flags['workspace-root'], io));
   for (const root of flags.sourceRoots) args.push('--source-root', absolute(root, io));
+  for (const folder of flags.books) args.push('--books', absolute(folder, io));
   if (flags.profile) args.push('--profile', flags.profile);
   return args;
 }
@@ -126,6 +129,7 @@ const target = (change) => ({
   command: () => change.argv.join(' '),
   skill: () => change.to,
   runtime: () => change.dir,
+  launchagent: () => change.argv.join(' '),
   manual: () => 'manual step',
 }[change.kind]());
 
@@ -260,11 +264,12 @@ export async function initMain(argv, io) {
     return 3;
   }
 
-  const badRoot = flags.sourceRoots.map((root) => [root, absolute(root, io)]).find(([, path]) => !isDirectory(path));
+  const badRoot = [['--source-root', flags.sourceRoots], ['--books', flags.books]]
+    .flatMap(([flag, given]) => given.map((root) => [flag, root, absolute(root, io)])).find(([, , path]) => !isDirectory(path));
   if (badRoot) {
-    const [given, path] = badRoot;
+    const [flag, given, path] = badRoot;
     const quotes = /^['"]|['"]$/.test(given) ? ' It still has quote marks in it: use one pair of double quotes around the path, not two.' : '';
-    io.err(`ankiplusmcp init: --source-root ${given} is not a folder (looked for ${path}).${quotes}\n`);
+    io.err(`ankiplusmcp init: ${flag} ${given} is not a folder (looked for ${path}).${quotes}\n`);
     return 2;
   }
 
@@ -353,6 +358,12 @@ function reverse(done, io, dryRun, keep) {
     if (done.created && Object.keys(read.data).length === 0) unlinkSync(done.file); else writeWithBackup(done.file, read.data);
     return 'removed';
   }
+  if (done.kind === 'launchagent') {
+    if (dryRun) return 'planned';
+    io.exec(done.argv); // not loaded is fine: the file is what matters
+    rmSync(done.plist, { force: true });
+    return 'removed';
+  }
   if (done.kind === 'command') {
     if (dryRun) return 'planned';
     return io.exec(done.undo).status === 0 ? 'removed' : 'failed';
@@ -362,6 +373,17 @@ function reverse(done, io, dryRun, keep) {
   if (dryRun) return 'planned';
   rmSync(done.to, { recursive: true });
   return 'removed';
+}
+
+const LIBRARY_AGENT = 'com.ankiplusmcp.library';
+
+/** The library helper's LaunchAgent (macOS only), when it is installed. */
+function libraryAgent(io) {
+  if (io.platform !== 'darwin') return null;
+  const plist = join(io.homedir, 'Library', 'LaunchAgents', `${LIBRARY_AGENT}.plist`);
+  if (!existsSync(plist)) return null;
+  const uid = io.uid ?? process.getuid?.();
+  return { kind: 'launchagent', plist, argv: ['launchctl', 'bootout', `gui/${uid}/${LIBRARY_AGENT}`] };
 }
 
 export async function uninstallMain(argv, io) {
@@ -374,7 +396,9 @@ export async function uninstallMain(argv, io) {
   const manifest = readManifest(io);
   const chosen = manifest.installs.filter((entry) => (!flags.host || entry.host === flags.host) && (!flags.scope || entry.scope === flags.scope));
   const say = (text) => { if (!flags.json) io.out(text); };
-  if (chosen.length === 0) {
+  // The helper outlives any one host, so it goes only with the last install.
+  const agent = chosen.length === manifest.installs.length ? libraryAgent(io) : null;
+  if (chosen.length === 0 && !agent) {
     say('Nothing installed by `ankiplusmcp init` was found.\n');
     if (flags.json) io.out(JSON.stringify({ changes: [] }) + '\n');
     return 0;
@@ -398,6 +422,11 @@ export async function uninstallMain(argv, io) {
       report.push({ host: entry.host, kind: done.kind, target: target({ ...done, argv: done.undo ?? done.argv }), status });
       say(`  ${status.padEnd(9)} ${report.at(-1).target}\n`);
     }
+  }
+  if (agent) {
+    const status = reverse(agent, io, flags['dry-run'], keep);
+    report.push({ host: null, kind: agent.kind, target: target(agent), status });
+    say(`  ${status.padEnd(9)} ${target(agent)}\n`);
   }
   if (!flags['dry-run']) {
     manifest.installs = manifest.installs.filter((entry) => !chosen.includes(entry));

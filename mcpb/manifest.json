@@ -30,7 +30,9 @@
         "--quiet",
         "server.py",
         "--source-root",
-        "${user_config.lecture_folders}"
+        "${user_config.lecture_folders}",
+        "--books",
+        "${user_config.books_folders}"
       ]
     }
   },
@@ -42,6 +44,13 @@
       "multiple": true,
       "required": true,
       "default": ["${DOCUMENTS}"]
+    },
+    "books_folders": {
+      "type": "directory",
+      "title": "Books folder",
+      "description": "Optional. The folder with your textbook PDFs. AnkiPlus reads them to explain cards and never changes them.",
+      "multiple": true,
+      "required": false
     }
   },
   "tools_generated": false,

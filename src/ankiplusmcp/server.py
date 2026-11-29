@@ -23,9 +23,9 @@ Limit = Annotated[int, Field(ge=1,le=100)]
 Revision = Annotated[int, Field(ge=0)]
 Ids = list[Annotated[str,Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$')]] | None
 
-COMPANION_REFERENCES=('card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards')
+COMPANION_REFERENCES=('card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','textbook-library')
 GUIDANCE_TOPICS=('overview','companion',*COMPANION_REFERENCES,'quality','maintainer','student')
-GuidanceTopic=Literal['overview','companion','card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','quality','maintainer','student']
+GuidanceTopic=Literal['overview','companion','card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','textbook-library','quality','maintainer','student']
 COMPANION_NOTE=('<!-- Served by the AnkiPlus MCP. Links to references/<name>.md below are available as '
                 'get_guidance topics with the same name (for example topic "card-quality"). -->\n')
 # Bridged hosts (remote-device proxies, some non-Claude harnesses) drop MCP server instructions, so the
@@ -61,7 +61,61 @@ class API:
                 'profile':{'name':self.s.profile.name,'note_type':self.s.profile.note_type,'tag_root':self.s.profile.tag_root},
                 'updates':updates.status(),
                 'long_operations':'extract_source, ocr_image and render_cards return jobs; use get_job.',
-                'missing_dependency_remedy':doctor.FIXES}
+                'missing_dependency_remedy':doctor.FIXES,
+                'library':self.s.library.summary()}
+
+    def _flag_setup(self, result: dict) -> dict:
+        if self.s.library.summary()['setup_needed']: result={**result,'setup_needed':True,'guidance':SETUP_GUIDANCE}
+        return result
+
+    def library_status(self) -> dict:
+        """Show the textbook library: setup state, each book with its mapped/parsed progress and searchability, a plain-words reading-time estimate, and anything the student must do, in plain sentences to pass on."""
+        self.s.library.refresh()
+        return self._flag_setup(self.s.library.status())
+
+    def save_library_settings(self, study_mode: Literal['slides','books','both'] | None=None,
+                              conflict_rule: Literal['slides','book','ask'] | None=None,
+                              current_subjects: Annotated[list[Annotated[str,Field(min_length=1,max_length=60)]],Field(max_length=20)] | None=None,
+                              parser: Literal['local','llamaparse'] | None=None) -> dict:
+        """Save the student's textbook-library setup answers (only the fields given change). Setting study_mode first also sets the conflict rule: slides for 'slides', book for 'books'; for 'both' ask the student which wins. Cannot add folders; the Books folder is chosen in the host's settings. Returns the library status."""
+        try: return self.s.library.save_settings(study_mode=study_mode,conflict_rule=conflict_rule,current_subjects=current_subjects,parser=parser)
+        except ValueError as exc: raise DomainError('SETTINGS',str(exc),'Use one of the listed values.') from exc
+
+    def library_map(self, book: Annotated[str,Field(min_length=1,max_length=200)], section: Annotated[str,Field(max_length=40)] | None=None,
+                    depth: Annotated[int,Field(ge=1,le=4)]=2, offset: Offset=0,
+                    limit: Annotated[int,Field(ge=1,le=200)]=100) -> dict:
+        """Read a book's heading tree (book id or title fragment), or the subtree of one heading id, with PDF and printed pages and parse state. depth counts heading levels: for the whole book, 1 = top-level chapters only, 2 = chapters and their sections; with a section, the section itself plus up to depth levels below it. Paginated; use next_offset."""
+        self.s.library.refresh()
+        return self._flag_setup(self.s.library.map(book,section,depth,offset,limit))
+
+    def search_library(self, query: Annotated[str,Field(min_length=1,max_length=200)], book: Annotated[str,Field(max_length=200)] | None=None,
+                       offset: Offset=0, limit: Annotated[int,Field(ge=1,le=50)]=20) -> dict:
+        """Keyword search across textbook headings, figure captions and page text: book, section path, printed page and a short snippet. Headings rank first."""
+        self.s.library.refresh()
+        return self._flag_setup(self.s.library.search(query,book,offset,limit))
+
+    def read_section(self, book: Annotated[str,Field(min_length=1,max_length=200)], section: Annotated[str,Field(max_length=40)] | None=None,
+                     pages: Annotated[str,Field(max_length=40)] | None=None, offset: Offset=0,
+                     limit: Annotated[int,Field(ge=1,le=24000)]=12000) -> dict:
+        """Read one textbook section (heading id from library_map) or a page range ("1040-1052" printed, "pdf:12-20" PDF pages), with [p. N] printed page markers. Bounded; use next_offset."""
+        self.s.library.refresh()
+        return self._flag_setup(self.s.library.read(book,section,pages,offset,limit))
+
+    def list_book_figures(self, book: Annotated[str,Field(min_length=1,max_length=200)], section: Annotated[str,Field(max_length=40)] | None=None,
+                          offset: Offset=0, limit: Annotated[int,Field(ge=1,le=100)]=20) -> dict:
+        """List a textbook's figure captions (optionally within one section id from library_map) with PDF and printed pages. Each figure id works with get_book_figure."""
+        self.s.library.refresh()
+        return self._flag_setup(self.s.library.figures(book,section,offset,limit))
+
+    def get_book_figure(self, workspace: Workspace, figure: Annotated[str,Field(min_length=1,max_length=200)],
+                        zoom: Annotated[int,Field(ge=1,le=6)]=3) -> dict:
+        """Save a textbook figure (id from list_book_figures) as a PNG artifact in the workspace: its largest image, or the whole page. Then use get_image, ocr_image or build_occlusion on it."""
+        self.s.library.refresh()
+        return self.s.get_book_figure(workspace,figure,zoom)
+
+    def start_overnight_reading(self) -> dict:
+        """Set up overnight reading of the textbooks (a macOS background helper that reads on the charger at night), and start a short first pass now so the student can click Allow on any Mac access prompt. Off macOS or when it cannot be set up, books are read while Claude is open instead. Pass the message on as written."""
+        return self.s.library.start_overnight_reading()
 
     def get_guidance(self, topic: GuidanceTopic='overview') -> dict:
         """Read card-making guidance. 'companion' is the full AnkiPlus companion skill (read it first for card work if no ankiplusmcp skill is loaded); its references are the other companion topics. No prescribed tool sequence."""
@@ -238,6 +292,7 @@ async def resolve_roots(server, store):
     store.set_source_roots([fallback] if fallback else [],'cwd' if fallback else 'none')
 
 
+SETUP_GUIDANCE='Run the library setup in get_guidance topic "textbook-library" first.'
 INSTRUCTIONS=('Mechanical helpers for making and improving Anki cards from lecture material: extraction, OCR, image occlusion, '
               'checks, previews and write payloads. A separate Anki MCP does every collection read and write. '
               +GUIDANCE_HINT+' Choose tools according to the user request; there is no mandatory pipeline.')
@@ -246,7 +301,7 @@ INSTRUCTIONS=('Mechanical helpers for making and improving Anki cards from lectu
 def create_server(service, update_notice=None):
     server=FastMCP('ankiplusmcp', instructions=INSTRUCTIONS+(' '+update_notice if update_notice else ''))
     server._mcp_server.version=importlib.metadata.version('ankiplusmcp')
-    read_only={'capabilities','get_guidance','list_workspaces','get_workspace','read_source','search_source','list_figures','get_figure','resolve_target','get_cards','check_cards','prepare_review','get_report','list_artifacts','read_artifact','get_image','get_job'}
+    read_only={'capabilities','library_status','library_map','search_library','read_section','list_book_figures','get_guidance','list_workspaces','get_workspace','read_source','search_source','list_figures','get_figure','resolve_target','get_cards','check_cards','prepare_review','get_report','list_artifacts','read_artifact','get_image','get_job'}
     for name,method in inspect.getmembers(API(service),predicate=inspect.ismethod):
         if name.startswith('_'): continue
         def wrap(method):
@@ -262,6 +317,7 @@ def create_server(service, update_notice=None):
                     return CallToolResult(content=[TextContent(type='text',text=encoded)],structuredContent=result)
                 except (DomainError,CardsError,ValidationError,OSError,ValueError,KeyError) as exc:
                     if isinstance(exc,ValidationError): message=str(exc.errors(include_input=False))[:2000]
+                    elif isinstance(exc,DomainError): message=str(exc.message)[:2000]
                     else: message=str(exc)[:2000]
                     error={'code':getattr(exc,'code','INPUT'),'message':message,'remedy':getattr(exc,'remedy','Check the input and available artifacts; retry with corrected values.')}
                     data={'status':'error','error':error}

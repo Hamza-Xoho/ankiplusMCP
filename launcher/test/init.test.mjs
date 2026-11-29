@@ -304,3 +304,49 @@ test('released-skills.json holds one skill hash per release', () => {
     assert.match(hash, /^[0-9a-f]{64}$/);
   }
 });
+
+test('--books is written as an absolute folder and repeats', () => {
+  const home = tempDir();
+  const books = join(home, 'Books'); mkdirSync(books);
+  const more = join(home, 'More'); mkdirSync(more);
+  const r = runCli(['init', '--host', 'claude-desktop', '--yes', '--no-warmup', '--books', '~/Books', '--books', more], {}, { home, cwd: home });
+  assert.equal(r.status, 0, r.stderr);
+  const config = process.platform === 'darwin' ? join(home, 'Library', 'Application Support', 'Claude') : join(home, '.config', 'Claude');
+  assert.deepEqual(read(join(config, 'claude_desktop_config.json')).mcpServers.ankiplusmcp.args, ['serve', '--books', books, '--books', more]);
+});
+
+test('--books that is not a folder is refused like --source-root', () => {
+  const p = project();
+  const r = init(p, ['--yes', '--books', join(p.home, 'nope')]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--books .* is not a folder/);
+  assert.equal(existsSync(p.file), false);
+});
+
+test('uninstall lists and removes the library LaunchAgent on macOS only', async () => {
+  const { uninstallMain } = await import('../lib/init.mjs');
+  const p = project(OTHER);
+  init(p, ['--yes']);
+  const plist = join(p.home, 'Library', 'LaunchAgents', 'com.ankiplusmcp.library.plist');
+  mkdirSync(dirname(plist), { recursive: true });
+  writeFileSync(plist, '<plist/>');
+  const sandbox = (platform, calls, out) => ({
+    env: { ANKIPLUSMCP_PY_SPEC: 'SPEC' }, homedir: p.home, cwd: p.cwd, platform, uid: 501, isTTY: false,
+    out: (t) => out.push(t), err: () => {}, exec: (argv) => { calls.push(argv); return { status: 0 }; },
+  });
+  // Dry run on macOS: listed, nothing run, nothing removed.
+  let calls = []; let out = [];
+  assert.equal(await uninstallMain(['--dry-run'], sandbox('darwin', calls, out)), 0);
+  assert.match(out.join(''), /launchctl bootout gui\/501\/com\.ankiplusmcp\.library/);
+  assert.deepEqual(calls, []);
+  assert.ok(existsSync(plist));
+  // Another platform never looks at it.
+  out = [];
+  assert.equal(await uninstallMain(['--dry-run'], sandbox('linux', calls, out)), 0);
+  assert.doesNotMatch(out.join(''), /LaunchAgent|launchctl/);
+  // Real run on macOS: bootout through the injected exec, then the plist goes.
+  calls = []; out = [];
+  assert.equal(await uninstallMain(['--yes'], sandbox('darwin', calls, out)), 0);
+  assert.deepEqual(calls, [['launchctl', 'bootout', 'gui/501/com.ankiplusmcp.library']]);
+  assert.equal(existsSync(plist), false);
+});
