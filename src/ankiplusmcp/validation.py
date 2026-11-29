@@ -34,3 +34,63 @@ def io_errors(fields):
         except (ValueError,KeyError):
             errors.append('Every native occlusion mask needs valid fractional rectangle geometry and oi=0 or oi=1.')
     return errors
+
+
+# Cheap mechanical quality warnings. They flag likely defects for the host to judge;
+# they never block, because a shared stem or a three-part name can be deliberate.
+def _plain(value):
+    from cards.check.lint import plain
+    return re.sub(r'\s+',' ',plain(value)).strip()
+
+
+def _words(value):
+    return re.findall(r'[a-z]{4,}',value.lower())
+
+
+def _whole(needle,haystack):
+    return len(needle)>=3 and re.search(r'(?<![a-z0-9])'+re.escape(needle.lower())+r'(?![a-z0-9])',haystack.lower())
+
+
+def _gives_away(visible,hidden,stems=True):
+    """True when the visible text contains the hidden answer (or the reverse), a word
+    containing one of its words (colipase/procolipase), or, with stems, a different
+    word sharing most of its stem (thyroid/thyropharyngeus)."""
+    if _whole(hidden,visible) or (stems and visible.lower()!=hidden.lower() and _whole(visible,hidden)): return True
+    for x in _words(hidden):
+        for y in _words(visible):
+            if x==y: continue   # shared generic words (nerve, artery) reveal nothing on their own
+            if min(len(x),len(y))>=6 and (x in y or y in x): return True
+            if not stems: continue
+            common=len(next((p for p in (x[:n] for n in range(min(len(x),len(y)),0,-1)) if y.startswith(p)),''))
+            if common>=5 and common*3>=2*min(len(x),len(y)): return True
+    return False
+
+
+def cloze_leak_warnings(text):
+    """Warn when a cloze answer is readable from what its own card still shows."""
+    matches=list(CLOZE.finditer(text))
+    answers=[(m[1],_plain(m[2])) for m in matches]
+    stem=_plain(CLOZE.sub(' ',text))
+    out,seen=[],set()
+    for number,hidden in answers:
+        for other,visible in answers:
+            if other==number or (number,other) in seen or not hidden or not visible: continue
+            if _gives_away(visible,hidden):
+                seen.add((number,other))
+                out.append(('LEAK',f"c{number} '{hidden}' may be given away by visible c{other} '{visible}'"))
+        if (number,'stem') not in seen and hidden and _gives_away(stem,hidden,stems=False):
+            seen.add((number,'stem'))
+            out.append(('LEAK',f"c{number} '{hidden}' may be given away by the visible text"))
+    return out
+
+
+def cloze_list_warnings(text):
+    """Warn when one cloze answer holds an unstructured list of three or more items."""
+    out=[]
+    for m in CLOZE.finditer(text):
+        raw=re.sub(r'<br\s*/?>|</li>|</p>|</div>',',',m[2],flags=re.I)
+        value=re.sub(r'(?<=\d),(?=\d{3}\b)','',_plain(raw))
+        items=[i for i in re.split(r'\s*(?:,|;|\band\b|\bor\b|&)\s*',value) if i.strip()]
+        if len(items)>=3:
+            out.append(('LIST',f"c{m[1]} holds a list of {len(items)} items; split it or cloze each item separately"))
+    return out

@@ -4,6 +4,15 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- `check_cards` warns about cloze answers that a card gives away (`LEAK`, for
+  example a visible "thyropharyngeus" next to a hidden "thyroid") and clozes
+  that cram in a list of three or more items (`LIST`).
+- The companion skill suggests `save_cards` plus `check_cards` on larger builds,
+  and covers lecture-vs-AnKing conflicts, paging searches that hit their limit,
+  searching every shared deck, and avoiding near-duplicate activation.
+
 ## 0.3.2 (2026-11-29)
 
 - **Updates are automatic.** Installs made with `init` check for a new
