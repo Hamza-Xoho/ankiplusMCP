@@ -164,8 +164,9 @@ class Library:
         self._unreachable = [Path(p).name or str(p) for p in out["unreachable"] if Path(p) in self.folders]
         books = self.catalog.load()["books"]
         known = {r["id"] for r in books.values()}
-        for orphan in self.index.books() - known:  # left behind by a book that changed during a parse
-            self.index.drop_book(orphan)
+        if known:  # an empty (or unreadable) catalog never wipes the index
+            for orphan in self.index.books() - known:  # left behind by a book that changed during a parse
+                self.index.drop_book(orphan)
         by_path = {r["path"]: r for r in books.values()}
         self._fetching = [by_path[p]["title"] if p in by_path else _filename_title(p)
                           for p in out["unreachable"] if Path(p) not in self.folders]

@@ -180,3 +180,18 @@ def test_detected_levels_are_capped_at_three_below_the_bookmark(make_book):
                                     15: ('Delta section', 16), 18: ('EPSILON PART', 16)})
     levels = {h['title']: h['level'] for h in build_headings(doc)}
     assert levels['Alpha section'] == 2 and max(levels.values()) == 4
+    # merged from the top: the two smallest ranks stay distinct
+    assert levels['EPSILON PART'] < levels['Delta section']
+    assert levels['Gamma section'] < levels['EPSILON PART']
+
+
+def test_caps_outranks_mixed_case_below_two_larger_sizes(make_book):
+    doc = make_book(pages=40, toc=[[1, 'Head and neck', 1]],
+                    drawn_headings={2: ('Part Two', 28), 3: ('Neck', 20), 4: ('PHARYNX', 16),
+                                    5: ('Skeletal framework', 16), 7: ('Muscles of the wall', 16),
+                                    9: ('LARYNX', 16), 11: ('Thorax region', 20)})
+    got = {h['title']: h for h in build_headings(doc)}
+    assert got['PHARYNX']['level'] < got['Skeletal framework']['level']
+    assert got['PHARYNX']['end_page'] == 8  # spans past "Skeletal framework" up to LARYNX
+    assert got['Part Two']['level'] < got['PHARYNX']['level'] and got['Neck']['level'] < got['PHARYNX']['level']
+    assert got['Neck']['end_page'] == 10 and got['Thorax region']['end_page'] == 40

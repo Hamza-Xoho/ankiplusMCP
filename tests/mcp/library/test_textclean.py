@@ -54,6 +54,11 @@ def test_strip_page_number_lines():
     assert strip_page_number_lines("In 1984 it\n12345\n") == "In 1984 it\n12345\n"
 
 
+def test_strip_spaced_page_number_lines():
+    assert strip_page_number_lines("Pharynx\n1 050\nnext\n 1 04 \nend") == "Pharynx\nnext\nend"
+    assert strip_page_number_lines("a\n1 2 3 4 5\nb") == "a\n1 2 3 4 5\nb"
+
+
 def test_function_word_heavy_prose_is_good():
     para = ("It is in the neck and is a tube of muscle that is open to the nose, the mouth "
             "and the larynx; it is lined by mucosa and it is supplied by the vagus as well as by C1 to C3. ")

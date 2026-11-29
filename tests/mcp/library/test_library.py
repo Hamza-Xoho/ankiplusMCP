@@ -319,3 +319,12 @@ def test_library_map_limit_and_title_cap_keep_results_small(tmp_path, books_dir,
         asyncio.run(run())
     finally:
         svc.close()
+
+
+def test_orphan_sweep_skips_an_empty_catalog(tmp_path):
+    root = tmp_path / "library"
+    lib = Library(root, [], tmp_path / "s.json")
+    lib.index.replace_pages("abc123456789", [(1, "layer", "Constrictor muscles of the wall")])
+    lib.catalog.path.write_text("{not json", "utf-8")  # unreadable: loads as an empty library
+    lib.refresh(force=True, wait=None)
+    assert lib.index.books() == {"abc123456789"}

@@ -121,7 +121,10 @@ def detect_headings(doc, pages: range, texts: dict[int, str] | None = None) -> l
     # (PHARYNX above "Skeletal framework"). At most 3 detected levels.
     keyed = [(n, t, (s, _all_caps(t))) for n, t, s in cand]
     ranked = sorted({k for _, _, k in keyed}, key=lambda k: (-k[0], not k[1]))
-    level_of = {k: min(i + 1, 3) for i, k in enumerate(ranked)}
+    # Merge from the top, not the bottom: the smallest (most used) ranks stay distinct, so with larger
+    # chapter/part sizes above them PHARYNX and "Skeletal framework" still get different levels.
+    level_of = {k: max(1, 3 - (len(ranked) - 1 - i)) if len(ranked) > 3 else i + 1
+                for i, k in enumerate(ranked)}
     out = [_heading(level_of[k], t, n, "detected") for n, t, k in sorted(keyed, key=lambda c: c[0])]
     return _finish(out, doc.page_count)
 

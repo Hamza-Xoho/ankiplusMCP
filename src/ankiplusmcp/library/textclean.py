@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 _WORD = re.compile(r"[^\W\d_]+")
-_NUMBER_LINE = re.compile(r"^\s*\d{1,4}\s*$")
+_NUMBER_LINE = re.compile(r"^\s*\d(?: ?\d){0,3}\s*$")  # also "1 050", as in pdfmap._DIGIT_LINE
 _GAP_FACTOR = 0.25
 _SPACED_LIMIT = 0.25
 _MIN_CHARS = 40

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 
-from .catalog import Catalog, is_placeholder
+from .catalog import Catalog
 from .library import Library
 
 LABEL = "com.ankiplusmcp.library"
