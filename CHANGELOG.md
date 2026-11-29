@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## Unreleased
+## 0.3.2 (2026-11-29)
 
 - **Updates are automatic.** Installs made with `init` check for a new
   release about twice a day, install it in the background and switch to it
@@ -18,6 +18,12 @@ Claude Desktop extension and the skill zip attached.
 - `init` refuses a `--source-root` that is not an existing folder, and says
   so when the path still contains quote marks (for example from quoting it
   twice), instead of registering a path the server cannot read.
+
+Merged:
+
+- fix(launcher): refuse a --source-root that is not a folder (#3)
+- Make OCRia-nano-1 the default OCR engine (Tesseract as fallback) (#4)
+- feat: release on merge and keep installs up to date (#5)
 
 ## 0.3.1 (2026-11-29)
 
