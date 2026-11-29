@@ -43,6 +43,7 @@ def test_pdf_and_occlusion(tmp_path):
     artifact = s.import_image(w,str(im))['artifact']
     result = s.build_occlusion(w,artifact,[{'text':'Sodium','left':.1,'top':.1,'width':.2,'height':.1}])
     assert 'image-occlusion' in result['fields']['Occlusion']
+    assert set(result['fields']) == {'Occlusion','Image','Header','Back Extra','Comments'}
     assert s.image_bytes(w,result['preview']).startswith(b'\x89PNG')
     assert pdf.read_bytes().startswith(b'%PDF')
     s.close()

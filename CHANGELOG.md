@@ -16,6 +16,8 @@ Claude Desktop extension and the skill zip attached.
   whole column. Multi-line labels still merge.
 - OCR drops case-scrambled misreads of stylised text ("TIee pOSteTTOT VIewS")
   and copyright lines. Existing extractions are redone once (cache version 6).
+- `build_occlusion` returns every field of the stock Image Occlusion note type
+  (empty Header, Back Extra and Comments), which the Anki MCP requires.
 - Companion skill: courses that already use image occlusion get it for labelled
   diagrams by default; a skipped diagram gets a reason in the report.
 

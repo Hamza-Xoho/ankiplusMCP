@@ -190,7 +190,9 @@ class Sources:
             self.store.path(workspace,media).parent.mkdir(exist_ok=True)
             with Image.open(self.store.path(workspace,artifact)) as im:
                 write_images(im.convert('RGB'),parsed,self.store.path(workspace,media),self.store.path(workspace,preview))
-            result = {'fields':{'Image':f'<img src="{ident}.png">','Occlusion':occlusion_markup(parsed,mode)},
+            # Every field of Anki's stock Image Occlusion note type: the Anki MCP rejects a note missing one.
+            result = {'fields':{'Occlusion':occlusion_markup(parsed,mode),'Image':f'<img src="{ident}.png">',
+                                'Header':'','Back Extra':'','Comments':''},
                       'media':[{'path':media,'filename':ident+'.png'}], 'preview':preview, 'regions':parsed}
             self.store.write_json(workspace,f'occlusions/{ident}.json',result)
         return result
