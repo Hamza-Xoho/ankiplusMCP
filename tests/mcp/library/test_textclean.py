@@ -65,3 +65,30 @@ def test_resegment_keeps_normal_word_gaps():
     page = doc.new_page()
     page.insert_text((50, 100), "The pharynx is a musculofascial tube", fontsize=11)
     assert "pharynx is" in resegment_page(page)
+
+
+class _FakePage:
+    def __init__(self, text):
+        self.text = text
+
+    def get_text(self, kind="text", **kw):
+        return self.text
+
+
+def test_soft_hyphens_are_removed_and_their_line_breaks_joined():
+    body = ("The pharyngeal constrictors lie superi­\norly and the stylopharyngeus lies inferi­orly here. "
+            "A self-\nevident hard hyphen stays where it is.")
+    text, origin = page_text(_FakePage(body))
+    assert origin == "layer" and "­" not in text
+    assert "superiorly" in text and "inferiorly" in text and "self-\nevident" in text
+
+
+def test_soft_hyphens_in_a_real_text_layer(tmp_path):
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_font(fontname="F0", fontbuffer=pymupdf.Font("helv").buffer)
+    page.insert_textbox(pymupdf.Rect(50, 50, 500, 400),
+                        "The muscle runs superi­\norly to the hyoid bone and then turns medially toward the larynx.",
+                        fontsize=11, fontname="F0")
+    text, _ = page_text(page)
+    assert "superiorly" in text and "­" not in text

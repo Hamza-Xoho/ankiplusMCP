@@ -280,3 +280,23 @@ def test_unchanged_duplicate_copy_is_not_rehashed(tmp_path):
     os.utime(b, (1, 1))
     r = cat.rescan([tmp_path], hasher=counting)
     assert calls == ["b.pdf"] and len(r["new"]) == 1 and str(b) not in cat.load()["duplicates"]
+
+
+def test_title_keeps_separators_readable(tmp_path):
+    f = tmp_path / "Histology" / "Histology - A Text and Atlas (9th ed.) - Pawlina.pdf"
+    assert title_and_subject(f, tmp_path) == ("Histology - A Text and Atlas (9th ed.) - Pawlina", "Histology")
+    assert title_and_subject(tmp_path / "Robbins  –  Basic_Pathology_ -11e.pdf", tmp_path)[0] == \
+        "Robbins – Basic Pathology - 11e"
+    assert title_and_subject(tmp_path / "-Netter-Atlas-.pdf", tmp_path)[0] == "Netter Atlas"
+
+
+def test_rescan_tidies_titles_of_unchanged_books(tmp_path):
+    _pdf(tmp_path / "Histology - Pawlina.pdf")
+    cat = Catalog(tmp_path / "lib")
+    cat.rescan([tmp_path])
+    with cat.update() as state:
+        (rec,) = state["books"].values()
+        rec["title"] = "Histology   Pawlina"  # written by an older version
+    cat.rescan([tmp_path])
+    (rec,) = cat.load()["books"].values()
+    assert rec["title"] == "Histology - Pawlina"

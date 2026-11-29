@@ -1,6 +1,6 @@
 from ankiplusmcp.library.pdfmap import (
     bookmark_headings, build_headings, captions, chapters, detect_headings,
-    page_map, pdf_page_for, printed_page, sparse,
+    _DIGIT_LINE, page_map, pdf_page_for, printed_page, sparse,
 )
 from ankiplusmcp.library.textclean import page_text
 
@@ -126,3 +126,57 @@ def test_long_level_one_span_is_split_and_short_ones_kept(make_book):
     assert ch[0] == {'n': 1, 'title': 'Short', 'pdf_start': 1, 'pdf_end': 10}
     assert ch[1]['title'].startswith('Long (pages 11–') and ch[-1]['pdf_end'] == 300
     assert [c['n'] for c in ch] == list(range(1, len(ch) + 1))
+
+
+def _spaced(n: int) -> str:
+    """How Gray's text layer writes printed numbers: digit groups split by single spaces."""
+    s = str(n)
+    return {4: f"{s[0]} {s[1:]}", 3: f"{s[0]} {s[1:]}"}.get(len(s), s)
+
+
+def test_page_map_reads_printed_numbers_written_with_spaces():
+    import pymupdf
+    doc = pymupdf.open()
+    numbered = {n: n - 2 for n in range(98, 108)} | {n: n - 6 for n in range(1052, 1060)}
+    for n in range(1, 1061):
+        page = doc.new_page(width=595, height=842)
+        if n in numbered:
+            page.insert_text((290, 815), _spaced(numbered[n]), fontsize=10)
+    doc[1199 - 1060 + 50].insert_text((300, 830), "1 1 46", fontsize=10)  # a stray spaced number
+    m = page_map(doc)
+    assert printed_page(m, 101) == 99 and printed_page(m, 102) == 100 and printed_page(m, 106) == 104  # "1 04"
+    assert printed_page(m, 1056) == 1050 and printed_page(m, 1059) == 1053  # "1 050"
+    assert pdf_page_for(m, 1050) == 1056 and pdf_page_for(m, 101) == 103
+    assert _DIGIT_LINE.match("1 1 46") and not _DIGIT_LINE.match("12  3") and not _DIGIT_LINE.match("1 2 3 4 5")
+
+
+def test_all_caps_heading_outranks_mixed_case_of_the_same_size(make_book):
+    doc = make_book(pages=8, drawn_headings={1: ('PHARYNX', 16), 2: ('Skeletal framework', 16),
+                                             3: ('Muscles of the wall', 16), 5: ('LARYNX', 16)})
+    got = {h['title']: h for h in detect_headings(doc, range(1, 9))}
+    assert got['PHARYNX']['level'] < got['Skeletal framework']['level']
+    assert got['PHARYNX']['end_page'] == 4  # spans past "Skeletal framework" up to LARYNX
+    assert got['Skeletal framework']['end_page'] == 2 and got['LARYNX']['end_page'] == 8
+
+
+def test_junk_heading_lines_are_rejected(make_book):
+    doc = make_book(pages=8, drawn_headings={2: ('Constrictor muscles', 16)})
+    junk = ['....... An atom', 'Ascending palatine ----/,f-1.-.J.-.Jl.=-r.f.----=:1', '12 34 56', 'a-b c.d', 'x 1 2 3 4']
+    for i, line in enumerate(junk):
+        doc[3 + i % 4].insert_text((72, 110), line, fontsize=16, fontname='helv')
+    assert [h['title'] for h in detect_headings(doc, range(1, 9))] == ['Constrictor muscles']
+
+
+def test_heading_titles_collapse_whitespace(make_book):
+    from ankiplusmcp.library.pdfmap import clean_title
+    assert clean_title(' 5 \rPelvis and\n Perineum\t') == '5 Pelvis and Perineum'
+    doc = make_book(pages=10, toc=[[1, '5 \rPelvis and Perineum', 1], [2, 'Pelvic  floor', 4]])
+    assert [h['title'] for h in build_headings(doc)] == ['5 Pelvis and Perineum', 'Pelvic floor']
+
+
+def test_detected_levels_are_capped_at_three_below_the_bookmark(make_book):
+    doc = make_book(pages=60, toc=[[1, 'Head and neck', 1]],
+                    drawn_headings={5: ('Alpha section', 26), 9: ('Beta section', 22), 12: ('Gamma section', 19),
+                                    15: ('Delta section', 16), 18: ('EPSILON PART', 16)})
+    levels = {h['title']: h['level'] for h in build_headings(doc)}
+    assert levels['Alpha section'] == 2 and max(levels.values()) == 4

@@ -83,8 +83,21 @@ def discover(folders: list[Path], budget: float = 10.0, stat=os.stat) -> tuple[l
     return books, unreachable
 
 
+_SEPARATOR = re.compile(r"(?:(?<=\s)|^)-+|-+(?=\s|$)")  # a dash run that stands apart from a word
+
+
+def filename_title(path) -> str:
+    """A readable title from a file name: underscores become spaces, a stand-alone dash stays a
+    separator (" - "), a dash inside a word becomes a space, and spaces are collapsed."""
+    text = Path(path).stem.replace("_", " ")
+    mark = "\x00"  # holds the separators while the in-word dashes become spaces
+    text = _SEPARATOR.sub(f" {mark} ", text)
+    text = re.sub(r"-+", " ", text).replace(mark, "-")
+    return " ".join(text.split()).strip(" -–—")
+
+
 def title_and_subject(path: Path, folder: Path) -> tuple[str, str | None]:
-    title = re.sub(r"[_\-]+", " ", Path(path).stem).strip()
+    title = filename_title(path)
     try:
         parts = Path(path).relative_to(folder).parts
     except ValueError:
@@ -245,6 +258,7 @@ class Catalog:
             if not b["placeholder"]:
                 if _unchanged(rec, b):
                     seen.add(key)
+                    rec["title"] = title_and_subject(Path(path), folder_of(path))[0]  # older versions' titles
                     if rec["status"] == "missing":
                         rec["status"] = "pending"
                     continue

@@ -11,12 +11,39 @@ _HEADING_RATIO = 1.2
 _RUNNING_SHARE = 0.3
 _MIN_RUNNING_PAGES = 10
 _SAMPLE_PAGES = 60
-_DIGIT_LINE = re.compile(r"^\s*(\d{1,4})\s*$")
+# 1-4 digits, which some text layers split with single spaces ("1 050", "1 1 46", "1 04").
+_DIGIT_LINE = re.compile(r"^\s*(\d(?: ?\d){0,3})\s*$")
 _CAPTION = re.compile(r"^(?:Fig(?:ure)?\.?)\s*(\d+[.\-–]\d+[A-Za-z]?)\s*(.*)", re.IGNORECASE)
 _CHUNK = 50
 _MAX_SPAN = 120
 _MAX_BRIDGE = 10
 _DICT_FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+
+
+_WORD3 = re.compile(r"[^\W\d_]{3,}")
+_PUNCT_RUN = re.compile(r"(?:[^\w\s]|_){3,}")
+_LEADER = re.compile(r"^[\s.·…_\-]{3,}")
+_MIN_LETTER_SHARE = 0.6
+
+
+def clean_title(text: str) -> str:
+    """Collapse every run of whitespace (\r and \n included) to one space."""
+    return " ".join(str(text).replace("\u00ad", "").split())
+
+
+def _junk(title: str) -> bool:
+    """Text-layer noise rather than a heading: too few letters, no real word, punctuation runs, dot leaders."""
+    chars = [c for c in title if not c.isspace()]
+    if not chars:
+        return True
+    letters = sum(1 for c in chars if c.isalpha())
+    return (letters < _MIN_LETTER_SHARE * len(chars) or not _WORD3.search(title)
+            or bool(_PUNCT_RUN.search(title)) or bool(_LEADER.match(title)))
+
+
+def _all_caps(title: str) -> bool:
+    letters = [c for c in title if c.isalpha()]
+    return len(letters) >= 2 and all(c.isupper() for c in letters)
 
 
 def _with_ends(items: list[dict], page_count: int) -> list[dict]:
@@ -44,7 +71,7 @@ def _finish(items: list[dict], page_count: int) -> list[dict]:
 def bookmark_headings(doc) -> list[dict]:
     items = []
     for entry in doc.get_toc(simple=True):
-        level, title, page = entry[0], str(entry[1]).strip(), entry[2]
+        level, title, page = entry[0], clean_title(entry[1]), entry[2]
         if not isinstance(page, int) or page < 1 or page > doc.page_count or not title:
             continue
         items.append(_heading(max(1, level), title, page, "bookmark"))
@@ -68,7 +95,7 @@ def detect_headings(doc, pages: range, texts: dict[int, str] | None = None) -> l
                     continue
                 for s in spans:
                     sizes[round(s["size"] * 2) / 2] += len(s["text"].strip())
-                lines.append(("".join(s["text"] for s in spans).strip(), max(s["size"] for s in spans)))
+                lines.append((clean_title("".join(s["text"] for s in spans)), max(s["size"] for s in spans)))
         per_page[n] = lines
     if not sizes:
         return []
@@ -76,7 +103,7 @@ def detect_headings(doc, pages: range, texts: dict[int, str] | None = None) -> l
     cand: list[tuple[int, str, float]] = []
     for n, lines in per_page.items():
         for text, size in lines:
-            if size >= _HEADING_RATIO * body and 3 <= len(text) <= 90 and any(c.isalpha() for c in text):
+            if size >= _HEADING_RATIO * body and 3 <= len(text) <= 90 and not _junk(text):
                 cand.append((n, text, round(size * 2) / 2))
     if not cand:
         return []
@@ -90,9 +117,12 @@ def detect_headings(doc, pages: range, texts: dict[int, str] | None = None) -> l
                 seen.setdefault(re.sub(r"\d+", "", text).strip().lower(), set()).add(n)
         running = {k for k, v in seen.items() if len(v) / len(sample) >= _RUNNING_SHARE}
         cand = [c for c in cand if re.sub(r"\d+", "", c[1]).strip().lower() not in running]
-    ranked = sorted({c[2] for c in cand}, reverse=True)
-    level_of = {s: min(i + 1, 3) for i, s in enumerate(ranked)}
-    out = [_heading(level_of[s], t, n, "detected") for n, t, s in sorted(cand, key=lambda c: c[0])]
+    # Sizes are already rounded to 0.5 pt. At the same size an ALL-CAPS line is the more major heading
+    # (PHARYNX above "Skeletal framework"). At most 3 detected levels.
+    keyed = [(n, t, (s, _all_caps(t))) for n, t, s in cand]
+    ranked = sorted({k for _, _, k in keyed}, key=lambda k: (-k[0], not k[1]))
+    level_of = {k: min(i + 1, 3) for i, k in enumerate(ranked)}
+    out = [_heading(level_of[k], t, n, "detected") for n, t, k in sorted(keyed, key=lambda c: c[0])]
     return _finish(out, doc.page_count)
 
 
@@ -129,8 +159,8 @@ def _page_offsets(doc) -> dict[int, list[int]]:
                 continue
             for line in str(b[4]).splitlines():
                 m = _DIGIT_LINE.match(line)
-                if m and n - int(m.group(1)) >= 0:
-                    cands.setdefault(n, []).append(n - int(m.group(1)))
+                if m and n - int(m.group(1).replace(" ", "")) >= 0:
+                    cands.setdefault(n, []).append(n - int(m.group(1).replace(" ", "")))
     return cands
 
 

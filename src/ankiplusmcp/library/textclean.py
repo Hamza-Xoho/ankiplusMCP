@@ -8,6 +8,12 @@ _NUMBER_LINE = re.compile(r"^\s*\d{1,4}\s*$")
 _GAP_FACTOR = 0.25
 _SPACED_LIMIT = 0.25
 _MIN_CHARS = 40
+# A soft hyphen (U+00AD) marks a possible break inside a word; with the line break after it, it joins.
+_SOFT_HYPHEN = re.compile("\u00ad[ \t]*(?:\r?\n[ \t]*)?")
+
+
+def drop_soft_hyphens(text: str) -> str:
+    return _SOFT_HYPHEN.sub("", text) if "\u00ad" in text else text
 
 
 def spaced_ratio(text: str) -> float:
@@ -53,12 +59,12 @@ def resegment_page(page) -> str:
 
 
 def page_text(page) -> tuple[str, str]:
-    text = page.get_text("text")
+    text = drop_soft_hyphens(page.get_text("text"))
     q = quality(text)
     if q == "none":
         return "", "none"
     if q == "spaced":
-        fixed = resegment_page(page)
+        fixed = drop_soft_hyphens(resegment_page(page))
         if quality(fixed) == "good":
             return fixed, "repaired"
     return text, "layer"

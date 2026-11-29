@@ -292,3 +292,38 @@ def test_refresh_drops_index_rows_of_books_no_longer_in_the_library(blank_lib):
     lib.refresh(force=True, wait=None)
     assert lib.index.books() == {bid}
     assert lib.search("constrictor", None, 0, 5)["total"] == 0
+
+
+def test_parse_records_rates_that_the_estimate_reads(blank_lib, monkeypatch):
+    import ankiplusmcp.library.library as library_mod
+    lib, bid = blank_lib
+
+    def slow_ocr(page):
+        time.sleep(0.02)
+        return "Constrictor muscles of the wall"
+    assert parse_chapter(lib, bid, 1, ocr=slow_ocr)
+    state = lib.catalog.load()
+    rates = state["rates"]
+    assert rates["ocr"] >= 0.02 and rates["ocr_pages"] == 2 and rates["layer_pages"] == 2 and "layer" in rates
+    seen = []
+    monkeypatch.setattr(library_mod.messages, "reading_estimate", lambda s: seen.append(s) or "x")
+    with lib.catalog.update() as st:  # chapter 2 (pages 5-8): two scanned pages, two text pages
+        rec = next(r for r in st["books"].values() if r["id"] == bid)
+        rec["needs_parse"] = [5, 6]
+    state = lib.catalog.load()
+    mapped = [r for r in state["books"].values() if r["status"] == "mapped"]
+    assert lib._estimate(state, mapped) == "x"
+    assert seen[-1] == pytest.approx(2 * rates["ocr"] + 2 * rates["layer"])
+
+
+def test_estimate_uses_a_measured_zero_rate(blank_lib, monkeypatch):
+    import ankiplusmcp.library.library as library_mod
+    lib, bid = blank_lib
+    seen = []
+    monkeypatch.setattr(library_mod.messages, "reading_estimate", lambda s: seen.append(s) or "x")
+    with lib.catalog.update() as st:
+        st["rates"] = {"layer": 0.0, "layer_pages": 8, "ocr": 1.0, "ocr_pages": 2}
+    state = lib.catalog.load()
+    mapped = [r for r in state["books"].values() if r["status"] == "mapped"]
+    lib._estimate(state, mapped)
+    assert seen[-1] == pytest.approx(2 * 1.0)  # pages 2-3 need OCR; text pages cost what was measured: 0

@@ -12,7 +12,7 @@ from pathlib import Path
 from ..store import DomainError
 from . import messages
 from . import parse as parse_mod
-from .catalog import Catalog, is_placeholder
+from .catalog import Catalog, filename_title as _filename_title, is_placeholder
 from .index import Index
 from .parse import _parse, default_ocr, queue
 from .pdfmap import build_headings, captions, chapters, page_map, pdf_page_for, printed_page
@@ -66,10 +66,6 @@ def _enclosing(headings: list[dict], pdf: int) -> int | None:
 
 def _path(headings: list[dict], i: int | None) -> str:
     return "" if i is None else _SEP.join(h["title"] for h in _ancestors(headings, i))
-
-
-def _filename_title(path: str) -> str:
-    return re.sub(r"[_\-]+", " ", Path(path).stem).strip()
 
 
 def _next(offset: int, limit: int, total: int):
@@ -411,9 +407,16 @@ class Library:
         return self.status()
 
     def _estimate(self, state: dict, mapped: list[dict]) -> str | None:
+        # parse.py records state["rates"][kind] (seconds per page) and [kind + "_pages"] for kind
+        # "layer" and "ocr"; a measured rate counts even when it is 0 (text pages cost nothing).
         rates = state.get("rates") or {}
-        text_rate = rates.get("layer") or DEFAULT_TEXT_SECONDS
-        ocr_rate = rates.get("ocr") or DEFAULT_OCR_SECONDS
+
+        def rate(kind: str, default: float) -> float:
+            value = rates.get(kind)
+            measured = isinstance(value, (int, float)) and rates.get(f"{kind}_pages", 0) > 0
+            return float(value) if measured else default
+        text_rate = rate("layer", DEFAULT_TEXT_SECONDS)
+        ocr_rate = rate("ocr", DEFAULT_OCR_SECONDS)
         seconds, any_left = 0.0, False
         for r in mapped:
             left = [c for c in r["chapters"] if c["state"] == "mapped"]  # failed ones are not promised
