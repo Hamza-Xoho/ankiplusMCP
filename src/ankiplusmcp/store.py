@@ -27,12 +27,14 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         # None means "not resolved yet": the server asks the client on the first tool call.
         self.source_roots = None
+        self.extra_roots = ()
         self.source_roots_origin = 'unresolved'
         if source_roots is not None:
             self.set_source_roots(source_roots, 'flags')
 
     def set_source_roots(self, paths, origin):
-        self.source_roots = tuple(Path(p).expanduser().resolve() for p in paths)
+        roots = [Path(p).expanduser().resolve() for p in paths]
+        self.source_roots = tuple(dict.fromkeys(roots + [r for r in self.extra_roots if r not in roots]))
         self.source_roots_origin = origin
 
     def directory(self, ident):

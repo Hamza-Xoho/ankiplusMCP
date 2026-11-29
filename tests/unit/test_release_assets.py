@@ -21,7 +21,7 @@ def test_bundle_holds_source_manifest_and_tools(tmp_path):
             'src/ankiplusmcp/server.py', 'src/ankiplusmcp/companion/SKILL.md', 'src/cards/render/__init__.py'} <= names
     assert not any('__pycache__' in n or n.endswith('.pyc') for n in names)
     assert manifest['version'] == VERSION and manifest['server']['type'] == 'uv'
-    assert len(manifest['tools']) == 33 and all(t['description'] for t in manifest['tools'])
+    assert len(manifest['tools']) == 41 and all(t['description'] for t in manifest['tools'])
     args = manifest['server']['mcp_config']['args']
     assert args[args.index('--source-root') + 1] == '${user_config.lecture_folders}'
     assert manifest['user_config']['lecture_folders']['multiple'] is True

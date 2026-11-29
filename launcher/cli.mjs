@@ -14,7 +14,7 @@ const USAGE = `ankiplusmcp ${VERSION}
   npx ankiplusmcp [serve] [flags]   Start the MCP server on stdio (the default).
   npx ankiplusmcp init [flags]      Install the server, register it in an AI host and install the skill.
                                     --host claude-code|claude-desktop|codex|opencode|hermes
-                                    --scope user|project  --source-root DIR  --workspace-root DIR
+                                    --scope user|project  --source-root DIR  --books DIR  --workspace-root DIR
                                     --profile NAME  --dry-run  --yes  --force  --print  --json
                                     --pin (stay on this version; otherwise it updates itself)
   npx ankiplusmcp uninstall         Remove what init added.
@@ -22,7 +22,7 @@ const USAGE = `ankiplusmcp ${VERSION}
   npx ankiplusmcp setup [--yes]     Install Chromium for card previews.
   npx ankiplusmcp --version
 
-Server flags: --workspace-root DIR, --source-root DIR (repeatable), --profile NAME, --config FILE, --browser VALUE (auto, chromium, chrome or a path).
+Server flags: --workspace-root DIR, --source-root DIR (repeatable), --books DIR (textbooks folder; repeatable), --profile NAME, --config FILE, --browser VALUE (auto, chromium, chrome or a path).
 `;
 
 const env = process.env;

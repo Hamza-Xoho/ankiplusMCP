@@ -22,3 +22,17 @@ def test_pins_and_extras():
     names = ' '.join(project['dependencies']).lower()
     assert 'playwright' not in names and 'pytesseract' not in names
     assert 'platformdirs' in names and 'filelock' in names
+
+
+def test_manifest_has_optional_books_folder_field():
+    import json
+    manifest = json.loads((ROOT/'mcpb'/'manifest.json').read_text())
+    field = manifest['user_config']['books_folders']
+    assert field == {
+        'type': 'directory', 'title': 'Books folder',
+        'description': 'Optional. The folder with your textbook PDFs. AnkiPlus reads them to explain cards and never changes them.',
+        'multiple': True, 'required': False,
+    }
+    args = manifest['server']['mcp_config']['args']
+    assert args[args.index('--books') + 1] == '${user_config.books_folders}'
+    assert args[args.index('--source-root') + 1] == '${user_config.lecture_folders}'

@@ -1,5 +1,7 @@
 """Independent source and figure operations adapting the deterministic toolkit."""
 import html
+import os
+import re
 from pathlib import Path
 from types import SimpleNamespace
 import uuid
@@ -7,6 +9,8 @@ from cards.common.paths import Build
 from cards.common.source_data import selection
 from .store import DomainError, digest
 from . import doctor
+from .library.catalog import is_placeholder
+from .library.pdfmap import printed_page
 
 class Sources:
     def engine(self, workspace):
@@ -230,6 +234,31 @@ class Sources:
                 self.store.write_json(workspace,prefix+'/manifest.json',figures)
                 return {'figures':figures,'manifest':prefix+'/manifest.json'}
         return self.jobs.submit(workspace,'export_figures',run)
+
+    def get_book_figure(self, workspace, figure, zoom=3):
+        """Render a textbook figure's page (its largest image when there is one) into the workspace."""
+        rec, cap, pmap = self.library.figure(figure)
+        pdf = cap['pdf_page']
+        name = re.sub(r'[^A-Za-z0-9_-]+','-',cap['label']).strip('-') or 'figure'
+        relative = f'media/book-{rec["id"]}-{name}.png'
+        import pymupdf
+        try:
+            path = self.library.readable_path(rec)  # the library's own copy of a Drive book
+            if path == rec['path'] and is_placeholder(os.stat(path)): raise OSError('not downloaded')  # never trigger a Drive download
+            doc = pymupdf.open(path)  # read only; nothing is written next to the book
+        except Exception:
+            raise DomainError('BOOK','That book could not be opened just now.','Ask again in a moment.')
+        with doc:
+            if not 1 <= pdf <= doc.page_count:  # the file was replaced since it was mapped
+                raise DomainError('BOOK','That book has changed since I last looked at it.','Ask again in a minute, once I have re-read it.')
+            page = doc[pdf-1]; area = max(1,abs(page.rect.get_area()))
+            rects = list({tuple(r):r for im in page.get_images(full=True) for r in page.get_image_rects(im[0]) if abs(r.get_area())/area>=.05}.values())
+            rect = max(rects,key=lambda r:abs(r.get_area())) if rects else page.rect
+            if rect.width*rect.height*zoom**2>20_000_000: raise DomainError('LIMIT','Raster exceeds 20 million pixels.','Reduce zoom.')
+            with self.store.edit(workspace):
+                path = self.store.path(workspace,relative); path.parent.mkdir(parents=True,exist_ok=True)
+                page.get_pixmap(clip=rect,matrix=pymupdf.Matrix(zoom,zoom),alpha=False).save(path)
+        return {'artifact':relative,'caption':cap['text'],'pdf_page':pdf,'printed':printed_page(pmap,pdf),'images':len(rects)}
 
     def measure_usage(self, workspace, transcript):
         # This diagnostic understands Claude Code only; never auto-search host histories.

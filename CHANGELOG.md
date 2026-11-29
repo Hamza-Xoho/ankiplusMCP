@@ -12,6 +12,21 @@ Claude Desktop extension and the skill zip attached.
   quiet footer. Textbooks supply context and figures rather than being
   summarised onto the card, and source disagreements stay in the report.
 
+## 0.3.9 (2026-11-29)
+
+- **Textbook library.** Choose a Books folder and AnkiPlus maps your textbook
+  PDFs right away, reads them fully overnight on a charging Mac, and lets Claude
+  search them, read a section and use their figures. Cards built from slides
+  get better backs with book page citations, or a book section can be the
+  source itself, with a plan shown first. See
+  [Use your textbooks](docs/students.md#use-your-textbooks).
+  Books in Google Drive, iCloud or another sync folder are copied into
+  AnkiPlus's data folder once they have downloaded, and read from there.
+
+Merged:
+
+- Textbook library: book map, search, section reads and overnight parsing (#15)
+
 ## 0.3.8 (2026-11-29)
 
 - Rerunning `init` upgrades a companion skill that any earlier release
