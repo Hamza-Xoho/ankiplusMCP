@@ -74,6 +74,9 @@ def _next(offset: int, limit: int, total: int):
 
 DEFAULT_TEXT_SECONDS = 0.05
 DEFAULT_OCR_SECONDS = 2.0
+# Bump when the book map (headings, page numbers, captions) changes: mapped books are mapped again on
+# the next refresh, keeping their OCR'd pages and the parsed state of chapters whose pages are unchanged.
+MAP_VERSION = 2
 MAX_RATE_SECONDS = 30.0  # a stored rate above this per page came from a stall; parse.py no longer records one
 
 
@@ -181,6 +184,10 @@ class Library:
         out["mapped"], out["unreadable_books"] = [], []
         fresh = set(out["new"]) | set(out["changed"])
         for key, rec in list(self.catalog.load()["books"].items()):
+            if rec["status"] == "mapped" and rec.get("map_version", 1) != MAP_VERSION:
+                if self._map_book(key, rec) == "mapped":
+                    out["mapped"].append(rec["id"])
+                continue
             if rec["status"] != "pending":
                 continue
             if rec["id"] not in fresh and (self.root / "books" / rec["id"] / "map.json").is_file() and rec["chapters"]:
@@ -231,8 +238,13 @@ class Library:
             log.warning("could not map book %s", book, exc_info=True)
             self._set(key, rec["sha256"], status="unreadable")
             return "unreadable"
+        ocrd = {r["pdf_page"]: r["text"] for r in self.index.pages(book, 1, count) if r["origin"] == "ocr"}
+        rows = [(n, "ocr", ocrd[n]) if origin == "none" and n in ocrd else (n, origin, text)
+                for n, origin, text in rows]
         needs = [n for n, origin, _ in rows if origin == "none"]
-        chs = [{**c, "state": "mapped"} for c in chapters(heads, count)]
+        parsed = {(c["pdf_start"], c["pdf_end"]) for c in rec.get("chapters") or [] if c.get("state") == "parsed"}
+        chs = [{**c, "state": "parsed" if (c["pdf_start"], c["pdf_end"]) in parsed else "mapped"}
+               for c in chapters(heads, count)]
         folder = self.root / "books" / book
         folder.mkdir(parents=True, exist_ok=True)
         tmp = folder / f"map.json.{os.getpid()}.{threading.get_ident()}.tmp"
@@ -242,7 +254,7 @@ class Library:
         self.index.replace_map(book, heads, caps)
         self.index.replace_pages(book, rows)
         self._set(key, rec["sha256"], status="mapped", pages=count, chapters=chs, needs_parse=needs,
-                  text_quality=_quality(count, len(needs), repaired))
+                  text_quality=_quality(count, len(needs), repaired), map_version=MAP_VERSION)
         return "mapped"
 
     def _map(self, book: str) -> dict:

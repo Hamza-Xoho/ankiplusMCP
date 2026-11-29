@@ -353,3 +353,20 @@ def test_the_model_loading_first_ocr_page_is_not_timed(blank_lib, monkeypatch):
     assert parse_chapter(lib, bid, 1, ocr=fake_default)
     rates = lib.catalog.load()["rates"]
     assert len(calls) == 2 and rates["ocr_pages"] == 1  # page 2 loaded the model; only page 3 is timed
+
+
+def test_an_older_map_is_remapped_keeping_ocr_pages_and_parsed_chapters(blank_lib):
+    from ankiplusmcp.library import library as library_mod
+    lib, bid = blank_lib
+    assert parse_chapter(lib, bid, 1, ocr=lambda p: "Constrictor muscles of the wall")
+    with lib.catalog.update() as st:
+        rec = next(r for r in st["books"].values() if r["id"] == bid)
+        assert rec["map_version"] == library_mod.MAP_VERSION
+        rec["map_version"] = library_mod.MAP_VERSION - 1
+    out = lib.refresh(force=True, wait=None)
+    assert bid in out["mapped"]
+    rec = next(r for r in lib.catalog.load()["books"].values() if r["id"] == bid)
+    assert rec["map_version"] == library_mod.MAP_VERSION and rec["needs_parse"] == []
+    assert _chapter(lib, bid, 1)["state"] == "parsed" and _chapter(lib, bid, 2)["state"] == "mapped"
+    assert lib.search("constrictor", None, 0, 5)["total"] == 2
+    assert lib.refresh(force=True, wait=None)["mapped"] == []  # current maps are left alone
