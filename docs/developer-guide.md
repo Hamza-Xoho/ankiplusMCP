@@ -271,7 +271,8 @@ node launcher/cli.mjs doctor
 ```
 
 The npm launcher and Python package versions must match, because released
-launchers install Python from the matching Git tag. Setuptools builds the wheel;
+launchers install Python from the matching Git tag (the release workflow bumps
+them together). Setuptools builds the wheel;
 its floor supports SPDX licence metadata. Runtime/container dependencies are
 pinned in `requirements.lock`; `uv.lock` supports uv-managed development.
 
@@ -345,15 +346,31 @@ run `python scripts/sync_companion.py` after editing the skill.
 `scripts/check_versions.py` (run in CI) fails while the copy differs or while
 `package.json`, `pyproject.toml` and `mcpb/manifest.json` disagree.
 
-To release:
+Releasing is automatic: merge a PR to `main`.
+`.github/workflows/release.yml` runs `scripts/release.py plan`, which looks at
+the commits since the last `v*` tag. If any touched what students install
+(`src/`, the launcher, `skills/`, `mcpb/`, `pyproject.toml`, `package.json`,
+`uv.lock`), it picks the next version, writes it into the three metadata files,
+turns `## Unreleased` in `CHANGELOG.md` plus the merged PR titles into the new
+section, runs `uv lock`, commits `release: v<version>` to `main`, tags it and
+publishes the release with the four assets above. Docs-, test- or CI-only
+merges do not release.
 
-1. Bump the version in `package.json`, `pyproject.toml` and
-   `mcpb/manifest.json`, run `uv lock`, and replace the version in the
-   README, `docs/students.md`, `docs/setup.md` and the version tests.
-2. Add a `## <version>` section to `CHANGELOG.md`.
-3. Merge, then tag the merge commit `v<version>` and push the tag.
-   `.github/workflows/release.yml` checks the tag against the metadata and
-   publishes the release with the four assets above and the changelog notes.
+- Bumps: before 1.0 everything is a patch except a breaking change (`feat!:`,
+  `fix!:` or `BREAKING CHANGE` in the body), which is a minor bump. From 1.0,
+  `feat:` is minor and breaking is major. Conventional PR titles are optional;
+  they only steer the bump.
+- Write user-facing notes under `## Unreleased` in your PR when the PR title
+  alone would not explain the change.
+- To force a release (or a bigger bump), run the Release workflow by hand
+  (Actions, Release, Run workflow) and choose the bump.
+
+Students follow along without doing anything: installs from `init` update
+themselves (`src/ankiplusmcp/updates.py`, which reruns the `init` command
+recorded in the install manifest at the new tag), and Claude Desktop extension
+users get a notice in the server's instructions with the `.mcpb` link. The
+public install command uses `#semver:x`, which npm resolves to the newest tag,
+so docs need no version bumps.
 
 The CI `bundle` job validates the extension manifest with the official `mcpb`
 CLI and starts the bundle exactly as Claude Desktop does

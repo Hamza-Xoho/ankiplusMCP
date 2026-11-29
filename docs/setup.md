@@ -22,7 +22,7 @@ supported; Windows paths are handled but untested.
 Register the server in your AI host with one command:
 
 ```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 init --host claude-code --source-root /absolute/lectures
+npx -y github:Hamza-Xoho/ankiplusMCP#semver:x init --host claude-code --source-root /absolute/lectures
 ```
 
 `init` shows every change before it makes it, then:
@@ -35,7 +35,19 @@ npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 init --host claude-code --source-roo
    directly: no Node, no PATH lookup and no network at start, so it works in
    desktop apps and offline;
 3. installs the companion skill where the host has a place for one;
-4. runs `doctor` once and lists anything optional that is missing.
+4. runs `doctor` once and lists anything optional that is missing;
+5. records the command, so the install can update itself.
+
+`#semver:x` means "the latest release". Each time the server starts it reads
+what it last learned about releases, and in the background it asks GitHub for
+the latest release at most every 12 hours. When there is a newer one, it reruns
+the recorded `init` at that version (log: `update.log` in the data folder), and
+the host uses it after its next restart. If that fails, the server's
+instructions tell the assistant to give the user the command to run. Older
+runtimes are removed, keeping the newest two. `init --pin` (usually with an
+explicit tag such as `#v0.3.2`) turns self-updates off, and then the assistant
+is told when a newer version exists instead. `ANKIPLUSMCP_UPDATES=off` turns
+off both the checks and the updates.
 
 It backs up any file it edits. It replaces an entry or skill copy that an
 earlier `init` wrote (so rerunning `init` from a newer version upgrades), but
@@ -71,9 +83,9 @@ Hermes and Windows as untested until you have run them once.
 The other commands:
 
 ```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor      # what is missing, and the command that fixes it
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 setup       # download Chromium for card previews (asks first)
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 uninstall   # remove exactly what init added (keeps your workspaces)
+npx -y github:Hamza-Xoho/ankiplusMCP#semver:x doctor      # what is missing, and the command that fixes it
+npx -y github:Hamza-Xoho/ankiplusMCP#semver:x setup       # download Chromium for card previews (asks first)
+npx -y github:Hamza-Xoho/ankiplusMCP#semver:x uninstall   # remove exactly what init added (keeps your workspaces)
 ```
 
 OCR works out of the box: it uses LlamaIndex's OCRia-nano-1 model through the
@@ -118,7 +130,7 @@ and runs the tagged version through `uvx`, which needs network at every start.
 You can also do that yourself:
 
 ```sh
-uvx --from "ankiplusmcp[all] @ git+https://github.com/Hamza-Xoho/ankiplusMCP@v0.3.1" ankiplusmcp --source-root /absolute/lectures
+uvx --from "ankiplusmcp[all] @ git+https://github.com/Hamza-Xoho/ankiplusMCP@v0.3.2" ankiplusmcp --source-root /absolute/lectures
 ```
 
 The server speaks MCP over stdio. It is not an HTTP server and opens no port.

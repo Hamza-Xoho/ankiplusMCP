@@ -3,7 +3,7 @@
 // which is what GUI hosts such as Claude Desktop need: they start servers with
 // a short PATH, and a lecture-hall network can be down when the host starts.
 import { createHash } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from './serve.mjs';
 import { pySpec, VERSION } from './spec.mjs';
@@ -54,4 +54,27 @@ export async function installRuntime(uv, io, { quiet = false } = {}) {
   const bin = runtimeBin(dir, io.platform);
   if (!existsSync(bin)) throw new Error(`the install finished but ${bin} is missing.`);
   return { dir, bin };
+}
+
+/** Release numbers as comparable arrays, newest first. */
+const byVersionDesc = (a, b) => {
+  const [x, y] = [a, b].map((name) => name.split('.').map(Number));
+  for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return y[i] - x[i];
+  return 0;
+};
+
+/**
+ * Remove release runtimes nothing uses any more. The newest two releases stay
+ * even when unused, because a host that has not restarted yet may still be
+ * running the previous one; development runtimes are never touched.
+ */
+export function pruneRuntimes(io, inUse) {
+  const root = join(dataDir(io), 'runtime');
+  let names;
+  try { names = readdirSync(root); } catch { return []; }
+  const releases = names.filter((name) => /^\d+\.\d+\.\d+$/.test(name)).sort(byVersionDesc);
+  const keep = new Set([...inUse, ...releases.slice(0, 2).map((name) => join(root, name))]);
+  const removed = releases.map((name) => join(root, name)).filter((dir) => !keep.has(dir));
+  for (const dir of removed) rmSync(dir, { recursive: true, force: true });
+  return removed;
 }

@@ -13,7 +13,7 @@ body:
     id: system
     attributes:
       label: Computer and AnkiPlus version
-      placeholder: e.g. MacBook Air M2, macOS 15, AnkiPlus 0.3.1
+      placeholder: e.g. MacBook Air M2, macOS 15, AnkiPlus 0.3.2
     validations:
       required: true
   - type: textarea
@@ -27,5 +27,5 @@ body:
     id: doctor
     attributes:
       label: Doctor output (Claude Code or init installs)
-      description: Output of `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor`
+      description: Output of `npx -y github:Hamza-Xoho/ankiplusMCP#semver:x doctor`
       render: text

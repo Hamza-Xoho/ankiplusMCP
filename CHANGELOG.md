@@ -6,6 +6,15 @@ Claude Desktop extension and the skill zip attached.
 
 ## Unreleased
 
+- **Updates are automatic.** Installs made with `init` check for a new
+  release about twice a day, install it in the background and switch to it
+  when Claude restarts. `init --pin` keeps a fixed version. Claude Desktop
+  extension users are told when a new `.mcpb` is out. `ANKIPLUSMCP_UPDATES=off`
+  turns checks off.
+- The install command now follows the latest release
+  (`npx -y github:Hamza-Xoho/ankiplusMCP#semver:x init ...`).
+- Releases are published automatically when a change merges to `main`.
+- Rerunning `init` removes old private copies of the server, keeping the newest two.
 - `init` refuses a `--source-root` that is not an existing folder, and says
   so when the path still contains quote marks (for example from quoting it
   twice), instead of registering a path the server cannot read.
