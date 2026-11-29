@@ -97,3 +97,14 @@ def page_not_found(printed: int) -> str:
 
 def nothing_to_read() -> str:
     return "Tell me which section or pages to read."
+
+
+def getting_ready(done: int, total: int) -> str:
+    if done == 0:
+        return "I'm still getting your books ready. Ask me again in a minute."
+    those = "that one" if done == 1 else f"those {done}"
+    return f"I'm still getting your books ready: {done} of {total} done. You can already search {those}."
+
+
+def still_fetching(title: str) -> str:
+    return f"Google Drive is still fetching {title}. I'll try again shortly."

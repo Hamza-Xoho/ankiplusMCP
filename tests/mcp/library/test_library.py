@@ -96,7 +96,7 @@ def test_read_section_over_300_pages_refused(tmp_path, make_book):
                               [2, "L", 320], [2, "M", 320], [2, "N", 320], [2, "O", 320],
                               [2, "P", 320]], path=books / "Big.pdf")
     lib = Library(tmp_path / "library", [books], tmp_path / "s.json")
-    lib.refresh(force=True)
+    lib.refresh(force=True, wait=None)
     with pytest.raises(DomainError) as e:
         lib.read("big", "h0", None, 0, 100)
     assert e.value.code == "RANGE"
@@ -142,14 +142,14 @@ def test_search_by_book_paginates_and_strips_control_chars(lib):
     res = lib.search("pharynx", "netter", 0, 2)
     assert res["total"] > 2 and res["next_offset"] == 2 and len(res["hits"]) == 2
     assert {h["title"] for h in res["hits"]} == {"Netter Atlas of Human Anatomy"}
-    assert lib.search("phar\x00ynx\x07", None, 0, 5)["total"] >= 0
+    assert lib.search("\x00pharynx\x07", None, 0, 5)["total"] > 0
     assert lib.search("\x00", None, 0, 5) == {"hits": [], "total": 0, "next_offset": None}
 
 
 def test_unreadable_pdf_does_not_stop_others(tmp_path, books_dir):
     (books_dir / "Physiology" / "Broken.pdf").write_bytes(b"%PDF-1.4 not really a pdf")
     lib = Library(tmp_path / "library", [books_dir], tmp_path / "s.json")
-    lib.refresh(force=True)
+    lib.refresh(force=True, wait=None)
     by = {b["title"]: b for b in lib.status()["books"]}
     assert by["Broken"]["status"] == "unreadable"
     assert by["Guyton Physiology"]["status"] == "mapped"
@@ -159,13 +159,13 @@ def test_unreadable_pdf_does_not_stop_others(tmp_path, books_dir):
 
 def test_refresh_throttles_and_remaps_changed_book(tmp_path, books_dir, make_book):
     lib = Library(tmp_path / "library", [books_dir], tmp_path / "s.json")
-    first = lib.refresh()
-    assert len(first["mapped"]) == 3
+    first = lib.refresh(wait=None)
+    assert len(first["mapped"]) == 3 and first["running"] is False
     assert lib.refresh().get("skipped") is True
     path = books_dir / "Physiology" / "Guyton_Physiology.pdf"
     old = lib.resolve_book("guyton")["id"]
     make_book(pages=8, toc=[[1, "Renal", 1], [1, "Acid base", 4]], path=path)
-    again = lib.refresh(force=True)
+    again = lib.refresh(force=True, wait=None)
     new = lib.resolve_book("guyton")["id"]
     assert new != old and again["mapped"] == [new]
     assert not (lib.root / "books" / old).exists()
@@ -200,7 +200,7 @@ def test_messages_copy():
 
 def test_no_folder_status(tmp_path):
     lib = Library(tmp_path / "library", [], tmp_path / "s.json")
-    assert lib.refresh(force=True)["mapped"] == []
+    assert lib.refresh(force=True, wait=None)["mapped"] == []
     st = lib.status()
     assert st["books"] == [] and st["message"] == messages.no_folder()
     assert not (tmp_path / "library").exists()
@@ -220,7 +220,7 @@ def test_tools_are_listed_and_read_only(tmp_path, books_dir):
         assert names <= set(tools)
         assert all(tools[n].annotations.readOnlyHint for n in names)
         caps = (await server.call_tool("capabilities", {})).structuredContent
-        assert caps["library"] == {"books": 0, "setup_needed": True}
+        assert set(caps["library"]) == {"books", "setup_needed"} and caps["library"]["setup_needed"] is True
         st = (await server.call_tool("library_status", {})).structuredContent
         assert len(st["books"]) == 3
         hit = (await server.call_tool("search_library", {"query": "pharynx"})).structuredContent["hits"][0]
@@ -233,3 +233,63 @@ def test_tools_are_listed_and_read_only(tmp_path, books_dir):
         asyncio.run(run())
     finally:
         svc.close()
+
+
+def test_slow_mapping_does_not_block_and_status_reports_progress(tmp_path, books_dir):
+    import time
+    import pymupdf
+
+    def slow_open(path):
+        time.sleep(0.6)
+        return pymupdf.open(path)
+
+    lib = Library(tmp_path / "library", [books_dir], tmp_path / "s.json", open_doc=slow_open)
+    settings.save_library_settings(lib.settings_path, study_mode="books")
+    t = time.monotonic()
+    res = lib.refresh(wait=0.2)
+    assert time.monotonic() - t < 1.0 and res["running"] is True
+    t = time.monotonic()
+    assert lib.refresh(wait=0.1)["running"] is True  # a second call joins, does not queue behind a lock
+    assert time.monotonic() - t < 0.5
+    st = lib.status()
+    assert st["message"].startswith("I'm still getting your books ready")
+    assert not any(b["searchable"] for b in st["books"] if b["status"] == "pending")
+    for _ in range(40):
+        st = lib.status()
+        if " of 3 done" in st["message"]:
+            break
+        time.sleep(0.1)
+    assert " of 3 done. You can already search" in st["message"]
+    done = lib.refresh(force=True, wait=None)
+    assert done["running"] is False and lib.status()["message"] == messages.ready(3)
+
+
+def test_hash_timeout_and_placeholder_before_mapping(tmp_path, books_dir, monkeypatch):
+    from ankiplusmcp.library import library as libmod
+    lib = Library(tmp_path / "library", [books_dir], tmp_path / "s.json")
+    path = str(books_dir / "Physiology" / "Guyton_Physiology.pdf")
+    real = lib.catalog.rescan
+
+    def rescan(folders, **kw):
+        out = real(folders, **kw)
+        out["unreachable"].append(path)
+        return out
+    monkeypatch.setattr(lib.catalog, "rescan", rescan)
+    monkeypatch.setattr(libmod, "is_placeholder", lambda st: True)
+    lib.refresh(force=True, wait=None)
+    st = lib.status()
+    assert messages.still_fetching("Guyton Physiology") in st["needs_you"]
+    assert {b["status"] for b in st["books"]} == {"not_downloaded"}
+    monkeypatch.setattr(libmod, "is_placeholder", lambda st: False)
+    lib.refresh(force=True, wait=None)
+    assert {b["status"] for b in lib.status()["books"]} == {"mapped"}
+
+
+def test_ambiguous_missing_books_say_more_than_one(lib):
+    with lib.catalog.update() as state:
+        for r in state["books"].values():
+            if r["subject"] == "Anatomy":
+                r["status"] = "missing"
+    with pytest.raises(DomainError) as e:
+        lib.resolve_book("anatomy")
+    assert e.value.message.startswith("More than one book matches")

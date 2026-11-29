@@ -25,6 +25,7 @@ class Service(Sources, Artifacts, Cards, Review, Payloads):
         self.jobs = Jobs(self.store)
         self.library = Library(library_root or default_library_root(), list(books),
                                library_settings or library_settings_path())
+        if books: self.library.refresh(wait=0)  # map in the background from the start; never blocks
 
     def close(self):
         self.jobs.close()

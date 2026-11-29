@@ -66,20 +66,29 @@ def _path(headings: list[dict], i: int | None) -> str:
     return "" if i is None else _SEP.join(h["title"] for h in _ancestors(headings, i))
 
 
+def _filename_title(path: str) -> str:
+    return re.sub(r"[_\-]+", " ", Path(path).stem).strip()
+
+
 def _next(offset: int, limit: int, total: int):
     return offset + limit if offset + limit < total else None
 
 
 class Library:
-    def __init__(self, root: Path, folders: list[Path], settings_path: Path):
+    def __init__(self, root: Path, folders: list[Path], settings_path: Path, open_doc=None):
         self.root = Path(root)
         self.folders = [Path(f).expanduser().resolve() for f in folders]
         self.settings_path = Path(settings_path)
         self.catalog = Catalog(self.root)
         self._index: Index | None = None
-        self._lock = threading.Lock()
+        self._open = open_doc
+        self._start_lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._again = False
+        self._result: dict = {"mapped": [], "unreadable_books": []}
         self._last: float | None = None
         self._unreachable: list[str] = []
+        self._fetching: list[str] = []
         self._maps: dict[str, tuple[int, dict]] = {}
 
     # -- state -------------------------------------------------------------
@@ -102,33 +111,74 @@ class Library:
         return sorted(books, key=lambda r: ((r.get("subject") or "").lower(), r["title"].lower()))
 
     # -- refresh and mapping -------------------------------------------------
-    def refresh(self, force: bool = False) -> dict:
-        with self._lock:
-            now = time.monotonic()
-            if not force and self._last is not None and now - self._last < THROTTLE:
-                return {"skipped": True}
-            self._last = now
-            if not self.folders and not self.catalog.path.exists():
-                return {"mapped": [], "unreadable": []}
+    def refresh(self, force: bool = False, wait: float | None = 8.0) -> dict:
+        """Start a background rescan-and-map when due, then wait at most `wait` seconds (None: until done).
+
+        Never blocks longer than `wait`: tools serve whatever state is ready and status() reports progress.
+        """
+        with self._start_lock:  # guards only the thread start, never the mapping itself
+            thread = self._thread
+            running = thread is not None and thread.is_alive()
+            if running:
+                if force:
+                    self._again = True
+            else:
+                now = time.monotonic()
+                due = force or self._last is None or now - self._last >= THROTTLE
+                if due:
+                    self._last = now
+                    self._again = False
+                    thread = self._thread = threading.Thread(target=self._run, daemon=True, name="library-refresh")
+                    thread.start()
+                    running = True
+        if not running:
+            return {"skipped": True, "running": False}
+        thread.join(wait)
+        return {**self._result, "running": thread.is_alive()}
+
+    def _run(self) -> None:
+        while True:
             try:
-                out = self.catalog.rescan(self.folders, on_drop=self.index.drop_book)
+                self._result = self._refresh_once()
             except Exception:
-                log.exception("library rescan failed")
-                return {"mapped": [], "unreadable": [], "error": True}
-            self._unreachable = [Path(p).name or str(p) for p in out["unreachable"] if Path(p) in self.folders]
-            out["mapped"], out["unreadable_books"] = [], []
-            fresh = set(out["new"]) | set(out["changed"])
-            for key, rec in list(self.catalog.load()["books"].items()):
-                if rec["status"] != "pending":
-                    continue
-                if rec["id"] not in fresh and (self.root / "books" / rec["id"] / "map.json").is_file() and rec["chapters"]:
-                    self._set(key, rec["sha256"], status="mapped")  # back from missing: map still valid
-                    continue
-                if self._map_book(key, rec):
-                    out["mapped"].append(rec["id"])
-                else:
-                    out["unreadable_books"].append(rec["id"])
-            return out
+                log.exception("library refresh failed")
+                self._result = {"mapped": [], "unreadable_books": [], "error": True}
+            with self._start_lock:
+                if not self._again:
+                    self._thread = None  # a later refresh starts a fresh thread
+                    return
+                self._again = False
+
+    def _refresh_once(self) -> dict:
+        if not self.folders and not self.catalog.path.exists():
+            return {"mapped": [], "unreadable_books": []}
+        out = self.catalog.rescan(self.folders, on_drop=self.index.drop_book)
+        self._unreachable = [Path(p).name or str(p) for p in out["unreachable"] if Path(p) in self.folders]
+        books = self.catalog.load()["books"]
+        by_path = {r["path"]: r for r in books.values()}
+        self._fetching = [by_path[p]["title"] if p in by_path else _filename_title(p)
+                          for p in out["unreachable"] if Path(p) not in self.folders]
+        for key, rec in books.items():  # a hashed book that Drive has downloaded again
+            if rec["status"] == "not_downloaded" and rec["sha256"]:
+                try:
+                    if not is_placeholder(os.stat(rec["path"])):
+                        self._set(key, rec["sha256"], status="pending")
+                except OSError:
+                    pass
+        out["mapped"], out["unreadable_books"] = [], []
+        fresh = set(out["new"]) | set(out["changed"])
+        for key, rec in list(self.catalog.load()["books"].items()):
+            if rec["status"] != "pending":
+                continue
+            if rec["id"] not in fresh and (self.root / "books" / rec["id"] / "map.json").is_file() and rec["chapters"]:
+                self._set(key, rec["sha256"], status="mapped")  # back from missing: map still valid
+                continue
+            result = self._map_book(key, rec)
+            if result == "mapped":
+                out["mapped"].append(rec["id"])
+            elif result == "unreadable":
+                out["unreadable_books"].append(rec["id"])
+        return out
 
     def _set(self, key: str, sha: str | None, **fields) -> bool:
         with self.catalog.update() as state:
@@ -138,13 +188,14 @@ class Library:
             rec.update(fields)
             return True
 
-    def _map_book(self, key: str, rec: dict) -> bool:
+    def _map_book(self, key: str, rec: dict) -> str:
         import pymupdf
         book = rec["id"]
         try:
-            if is_placeholder(os.stat(rec["path"])):
-                return False
-            doc = pymupdf.open(rec["path"])
+            if is_placeholder(os.stat(rec["path"])):  # Drive took it back offline: never open it
+                self._set(key, rec["sha256"], status="not_downloaded")
+                return "not_downloaded"
+            doc = (self._open or pymupdf.open)(rec["path"])
             try:
                 if not doc.is_pdf or doc.page_count < 1:
                     raise ValueError("not a readable PDF")
@@ -166,7 +217,7 @@ class Library:
         except Exception:
             log.warning("could not map book %s", book, exc_info=True)
             self._set(key, rec["sha256"], status="unreadable")
-            return False
+            return "unreadable"
         needs = [n for n, origin, _ in rows if origin == "none"]
         chs = [{**c, "state": "mapped"} for c in chapters(heads, count)]
         folder = self.root / "books" / book
@@ -177,8 +228,9 @@ class Library:
         self._maps.pop(book, None)
         self.index.replace_map(book, heads, caps)
         self.index.replace_pages(book, rows)
-        return self._set(key, rec["sha256"], status="mapped", pages=count, chapters=chs, needs_parse=needs,
-                         text_quality=_quality(count, len(needs), repaired))
+        self._set(key, rec["sha256"], status="mapped", pages=count, chapters=chs, needs_parse=needs,
+                  text_quality=_quality(count, len(needs), repaired))
+        return "mapped"
 
     def _map(self, book: str) -> dict:
         path = self.root / "books" / book / "map.json"
@@ -194,6 +246,9 @@ class Library:
         return data
 
     # -- status ----------------------------------------------------------------
+    def refreshing(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
     def summary(self) -> dict:
         books = [r for r in self.catalog.load()["books"].values() if r["status"] != "missing"]
         return {"books": len(books), "setup_needed": self._settings() is None}
@@ -203,6 +258,7 @@ class Library:
         cfg = self._settings()
         books = self._books()
         needs: list[str] = [messages.unreachable(f) for f in self._unreachable]
+        needs += [messages.still_fetching(t) for t in self._fetching]
         for r in books:
             sentence = {"not_downloaded": messages.not_downloaded, "unreadable": messages.unreadable,
                         "access_denied": messages.access_denied, "missing": messages.missing}.get(r["status"])
@@ -210,8 +266,11 @@ class Library:
                 needs.append(sentence(r["title"]))
         mapped = [r for r in books if r["status"] == "mapped"]
         unparsed = any(c["state"] != "parsed" for r in mapped for c in r["chapters"])
+        pending = sum(1 for r in books if r["status"] == "pending")
         if not self.folders:
             message = messages.no_folder()
+        elif self.refreshing() or pending:
+            message = messages.getting_ready(len(mapped), len(mapped) + pending)
         elif cfg is None:
             message = messages.setup_needed()
         else:
@@ -246,8 +305,8 @@ class Library:
         if len(present) == 1 or (len(matches) == 1 and not present):
             return (present or matches)[0]
         remedy = "Use one of these titles or the book id from library_status."
-        if present:
-            raise DomainError("BOOK", messages.ambiguous_book(query, [r["title"] for r in present]), remedy)
+        if present or len(matches) > 1:
+            raise DomainError("BOOK", messages.ambiguous_book(query, [r["title"] for r in (present or matches)]), remedy)
         raise DomainError("BOOK", messages.unknown_book(query, [r["title"] for r in books]), remedy)
 
     def _usable(self, book: str) -> dict:

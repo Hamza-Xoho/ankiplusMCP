@@ -97,5 +97,10 @@ def books_dir(tmp_path, make_book):
 def lib(tmp_path, books_dir):
     from ankiplusmcp.library import Library
     library = Library(tmp_path / "library", [books_dir], tmp_path / "config" / "library-settings.json")
-    library.refresh(force=True)
+    refresh_all(library)
     return library
+
+
+def refresh_all(library):
+    """Run a full refresh and wait until the background mapping is done."""
+    return library.refresh(force=True, wait=None)

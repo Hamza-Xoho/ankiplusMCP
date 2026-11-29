@@ -53,7 +53,7 @@ def resegment_page(page) -> str:
 
 
 def page_text(page) -> tuple[str, str]:
-    text = page.get_text("text", sort=True)
+    text = page.get_text("text")
     q = quality(text)
     if q == "none":
         return "", "none"
