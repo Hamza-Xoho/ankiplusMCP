@@ -73,10 +73,10 @@ More examples: the [README](../README.md#study-with-it) and the
 
 ## 5. Optional extras
 
-- **Labelled diagrams (OCR).** To let AnkiPlus read the labels on diagrams for
-  image-occlusion cards, install Tesseract. On a Mac, install
-  [Homebrew](https://brew.sh/) and run `brew install tesseract`. Restart Claude
-  afterwards.
+- **Labelled diagrams (OCR).** Reading the labels on diagrams for
+  image-occlusion cards needs nothing extra. The first time, AnkiPlus downloads a
+  small OCR model (about 72 MB), so be online for that first diagram, or run
+  `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 setup` ahead of time.
 - **Previews without Chrome.** Run
   `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 setup` once to download a
   private Chromium (needs Node.js and uv).
@@ -99,7 +99,7 @@ Your workspaces (drafts, previews, reports) are kept between versions.
 | A Google Drive file can't be read | It's online-only. In Finder, right-click it and choose **Make available offline**. |
 | Claude can't see your decks | See [If Claude can't reach Anki](connect-anki.md#if-claude-cant-reach-anki). |
 | Previews fail | Install Google Chrome, or see [Optional extras](#5-optional-extras). |
-| OCR is unavailable | Install Tesseract (see above) and restart Claude. |
+| OCR is unavailable | Connect to the internet once so the OCR model can download, or run `setup`, then restart Claude. |
 
 Still stuck? [Open an issue](https://github.com/Hamza-Xoho/ankiplusMCP/issues/new/choose)
 and include what you tried. Claude Code users can add the output of

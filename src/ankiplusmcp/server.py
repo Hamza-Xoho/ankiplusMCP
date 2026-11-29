@@ -30,6 +30,14 @@ COMPANION_NOTE=('<!-- Served by the AnkiPlus MCP. Links to references/<name>.md 
                 'get_guidance topics with the same name (for example topic "card-quality"). -->\n')
 
 
+def _ocr_status():
+    from cards.extract import ocr
+    try: engine=ocr.backend()
+    except Exception as exc: return {'available':False,'engine':None,'detail':str(exc)}
+    ok,detail=doctor.describe_ocr()
+    return {'available':ok,'engine':engine,'detail':detail}
+
+
 class API:
     def __init__(self, service): self.s=service
 
@@ -42,7 +50,7 @@ class API:
         browser=doctor.resolve_browser(self.s.browser)
         return {'server':'ankiplusmcp','version':importlib.metadata.version('ankiplusmcp'),'transport':'stdio',
                 'anki_connection':'separate_host_dependency','anki_operations':False,
-                'dependencies':dependencies,'tesseract_available':doctor.have('tesseract'),'chromium_available':browser is not None,'browser':browser,
+                'dependencies':dependencies,'ocr':_ocr_status(),'tesseract_available':doctor.have('tesseract'),'chromium_available':browser is not None,'browser':browser,
                 'guidance_topics':list(GUIDANCE_TOPICS),
                 'source_roots':[str(p) for p in (self.s.store.source_roots or ())],
                 'source_roots_origin':self.s.store.source_roots_origin,

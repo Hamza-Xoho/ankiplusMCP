@@ -84,8 +84,8 @@ files inside your lecture folders can be read, and originals are never changed.
 The assistant still receives the tool results, so its provider's data handling
 applies to material you share with it.
 
-OCR on diagram labels needs [Tesseract](docs/students.md#5-optional-extras);
-previews use Google Chrome or a Chromium that `npx … setup` downloads. Check
+OCR on diagram labels works out of the box (OCRia-nano-1, a ~72 MB model downloaded
+on first use; [details](docs/setup.md)); previews use Google Chrome or a Chromium that `npx … setup` downloads. Check
 what is missing with `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor`.
 
 ## Study with it
@@ -208,7 +208,7 @@ python3 -m venv .venv
 ./scripts/check.sh
 ```
 
-Use Python 3.12+ and Node 18+, and install system Tesseract for OCR tests. Linux
+Use Python 3.12+ and Node 18+, and install system Tesseract for the OCR tests (most are tuned to it; the OCRia tests run without a model). Linux
 may also need Playwright's system dependencies. See the [developer setup and
 checks](docs/developer-guide.md#development-setup) for the full commands and test
 scope. The server is in `src/ankiplusmcp/`; the dependency-free Node launcher is

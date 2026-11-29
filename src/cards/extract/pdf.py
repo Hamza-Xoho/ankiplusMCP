@@ -44,14 +44,14 @@ def read(path, build, selected=None):
                 flags += ['image_only','scan']
                 # A scan is already a whole-page figure; use all OCR words,
                 # before label filtering, to preserve even short title words.
-                from .ocr import _binarise, _words, merge_line_words
+                from .ocr import page_words, merge_line_words
                 from PIL import Image
                 pix = p.get_pixmap(matrix=fitz.Matrix(2,2),alpha=False)
                 image = Image.frombytes('RGB',(pix.width,pix.height),pix.samples)
-                words = _words(_binarise(image),6,20,1)
+                words = page_words(image,20,1)
                 text = '\n'.join(w['text'] for w in merge_line_words(words))
                 title = text.splitlines()[0] if text else ''
                 if not text:
-                    raise CardsError('E21',f'{path}: page {n} field text empty','supply a readable text layer or install Tesseract OCR')
+                    raise CardsError('E21',f'{path}: page {n} field text empty','supply a readable text layer, or run `ankiplusmcp doctor` to check OCR')
             yield {'n':n,'title':title,'text':text,'speaker_notes':'',
                            'figures':figures,'flags':flags}

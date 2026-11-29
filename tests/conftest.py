@@ -12,3 +12,15 @@ def private_fixture():
             pytest.fail(f'missing fixture {name}: see HANDOVER §Setup')
         return path
     return locate
+
+
+@pytest.fixture(autouse=True)
+def _ocr_backend(request, monkeypatch):
+    """Most OCR expectations were measured on Tesseract, so tests pin it unless they opt in with
+    @pytest.mark.ocria (which leaves the default engine choice in place)."""
+    if request.node.get_closest_marker('ocria') is None:
+        monkeypatch.setenv('ANKIPLUSMCP_OCR_BACKEND', 'tesseract')
+
+
+def pytest_configure(config):
+    config.addinivalue_line('markers', 'ocria: run with the default (OCRia-nano) OCR engine')

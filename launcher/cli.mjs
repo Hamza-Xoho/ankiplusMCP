@@ -17,7 +17,7 @@ const USAGE = `ankiplusmcp ${VERSION}
                                     --scope user|project  --source-root DIR  --workspace-root DIR
                                     --profile NAME  --dry-run  --yes  --force  --print  --json
   npx ankiplusmcp uninstall         Remove what init added.
-  npx ankiplusmcp doctor [--json]   Check Node, uv, Tesseract and Chromium.
+  npx ankiplusmcp doctor [--json]   Check Node, uv, OCR and Chromium.
   npx ankiplusmcp setup [--yes]     Install Chromium for card previews.
   npx ankiplusmcp --version
 

@@ -269,7 +269,7 @@ an image does not save a card or recognise any labels.
 **Inputs:** `workspace`, `artifact`, `min_conf=20` (0–100), `min_len=2` (1–100),
 `group=true`, `pad=0.004` (0–0.1). Padding is a fraction of image dimensions.
 **Returns:** a job; result names an OCR JSON `artifact` and `region_count`.
-Read that artifact to obtain `regions`. Requires Tesseract and a valid image.
+Read that artifact to obtain `regions`. Requires an OCR engine (OCRia-nano by default, Tesseract as fallback) and a valid image.
 
 **Example:** `ocr_image {"workspace":"WORKSPACE","artifact":"media/IMAGE.png","min_conf":40}`.
 

@@ -33,7 +33,7 @@ A request needing only those operations need not call AnkiPlus.
 
 Install and host registration are handled by the npm launcher (`npx ankiplusmcp init`,
 `doctor`, `setup`, `uninstall`); see the README. `capabilities` also reports the active
-profile, where the source roots came from, and whether Tesseract and Chromium are present.
+profile, where the source roots came from, and which OCR engine runs (`ocr`) and whether Tesseract and Chromium are present.
 
 Scope limits: local stdio only, at most 500 PDF pages and 500 cards per workspace,
 64 MiB input files, 20 million decoded image pixels. Long native operations cancel
