@@ -8,12 +8,49 @@ contains the shortest path to your first study task.
 
 ## Install and register
 
-**Claude Desktop users:** the simplest route is the `.mcpb` extension from the
-[releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases/latest); the
+**Claude Code users:** install the `ankiplusmcp` plugin; see
+[Claude plugin](#claude-plugin) below. **Claude Desktop users:** the simplest
+route is the `.mcpb` extension from the
+[releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases/latest) plus
+the `ankiplusmcp-skill` plugin; the
 [student guide](students.md#claude-desktop) walks through it. Claude Desktop
 then runs the server with its own uv and asks for your lecture folders, so no
 Node, uv or terminal is needed. The rest of this section covers `init`, which
-suits Claude Code and other hosts.
+suits other hosts (and Claude Code, if you prefer it to the plugin).
+
+### Claude plugin
+
+The repository is a Claude plugin marketplace (`.claude-plugin/marketplace.json`)
+with two plugins:
+
+| Plugin | For | Contains |
+| --- | --- | --- |
+| `ankiplusmcp` | Claude Code | The server (started with `uv run` from the plugin folder) and the companion skill. |
+| `ankiplusmcp-skill` | Claude Desktop, claude.ai, Cowork | The companion skill only, to pair with the `.mcpb` extension. |
+
+```sh
+claude plugin install ankiplusmcp --marketplace Hamza-Xoho/ankiplusMCP --config lecture_folders=~/Lectures
+```
+
+The plugin asks for two settings, both optional: `lecture_folders` (default:
+the folders Claude Code offers, usually the working directory) and
+`books_folders`. Separate several folders with commas. Change them with
+`/plugin configure ankiplusmcp@ankiplusmcp`. The server's environment lives in
+`~/.claude/plugins/data/ankiplusmcp-ankiplusmcp/venv`, kept across plugin
+updates and removed when the plugin is uninstalled. It needs uv on the PATH
+Claude Code starts servers with; the first start downloads about 500 MB.
+
+A plugin host updates a plugin only when the plugin's `version` changes, so
+releases bump both `plugin.json` files with the rest, and between releases
+students stay on the released version. Updates arrive when auto-update is on for
+the marketplace (`/plugin`, **Marketplaces**) or after
+`/plugin marketplace update ankiplusmcp`; the server's own self-update is off
+for plugin installs and it only tells Claude a newer version exists.
+
+Don't install both the plugin and an `init` registration in Claude Code: you'd
+get two AnkiPlus servers. Remove the old one with `npx ... uninstall --host claude-code`.
+
+### init
 
 You need [Node](https://nodejs.org) 18 or newer and [uv](https://docs.astral.sh/uv/).
 uv fetches Python and the server's dependencies for you. macOS and Linux are
@@ -70,7 +107,7 @@ How each host is registered:
 | Host | What `init` does |
 | --- | --- |
 | Claude Code | User scope runs `claude mcp add`; project scope edits `.mcp.json`. Skill goes to `.claude/skills/`. |
-| Claude Desktop | Edits `claude_desktop_config.json` (macOS, Windows `%APPDATA%\\Claude`). No skill: upload `ankiplusmcp-skill.zip` from the release in Claude's settings, or rely on `get_guidance` topic `companion`. |
+| Claude Desktop | Edits `claude_desktop_config.json` (macOS, Windows `%APPDATA%\\Claude`). No skill: install the `ankiplusmcp-skill` plugin (or upload `ankiplusmcp-skill.zip` from the release in Claude's settings), or rely on `get_guidance` topic `companion`. |
 | Codex | Runs `codex mcp add`. |
 | OpenCode | Edits `opencode.json` (`mcp.servers`, the v2 layout). |
 | Hermes Agent | Prints the YAML to add to `~/.hermes/config.yaml`; it does not edit YAML. |

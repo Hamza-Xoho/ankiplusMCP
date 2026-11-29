@@ -50,6 +50,9 @@ def no_folder() -> str:
     if os.environ.get("ANKIPLUSMCP_INSTALL") == "mcpb":  # read at call time: Claude Desktop extension install
         return ("You haven't chosen a Books folder yet. In Claude Desktop, open Settings, then Extensions, "
                 "then AnkiPlus, and pick it in the Books folder field.")
+    if os.environ.get("ANKIPLUSMCP_INSTALL") == "plugin":  # Claude Code plugin install
+        return ("You haven't chosen a Books folder yet. In Claude Code, run /plugin configure ankiplusmcp@ankiplusmcp, "
+                "pick your textbooks folder under Books folder, then run /reload-plugins.")
     return ("You haven't chosen a Books folder yet. Run the init command you installed AnkiPlus with again, "
             "keeping your lecture folders and adding --books followed by your textbooks folder, then restart Claude.")
 

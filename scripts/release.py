@@ -5,7 +5,8 @@
       Prints the next version, or nothing when no merged change reaches
       students (only docs, tests or CI changed).
   python scripts/release.py bump VERSION [--date YYYY-MM-DD]
-      Writes VERSION into package.json, pyproject.toml and mcpb/manifest.json
+      Writes VERSION into package.json, pyproject.toml, mcpb/manifest.json and
+      both Claude plugin manifests (.claude-plugin/, plugins/ankiplusmcp-skill/)
       and turns CHANGELOG.md's "Unreleased" section (plus the merged PR titles)
       into the VERSION section, and records the skill's hash in
       launcher/lib/released-skills.json so later installs recognise this
@@ -26,7 +27,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 # Paths whose changes reach an installed copy: the server, launcher, skill and their metadata.
-SHIPPED = ('src/', 'launcher/cli.mjs', 'launcher/lib/', 'skills/', 'mcpb/', 'pyproject.toml', 'package.json', 'uv.lock')
+SHIPPED = ('src/', 'launcher/cli.mjs', 'launcher/lib/', 'skills/', 'mcpb/', '.claude-plugin/', 'plugins/', 'pyproject.toml', 'package.json', 'uv.lock')
 RELEASE_SUBJECT = re.compile(r'^release: v?\d+\.\d+\.\d+')
 
 
@@ -92,8 +93,10 @@ def plan(root=ROOT, bump='auto'):
 
 
 def set_versions(root, version):
-    for name in ('package.json', 'mcpb/manifest.json'):
+    for name in ('package.json', 'mcpb/manifest.json', '.claude-plugin/plugin.json', 'plugins/ankiplusmcp-skill/.claude-plugin/plugin.json'):
         path = root/name
+        if not path.exists() and name != 'package.json':
+            continue
         text = path.read_text()
         new, count = re.subn(r'("version":\s*")[^"]+(")', rf'\g<1>{version}\g<2>', text, count=1)
         assert count == 1, f'no version in {name}'

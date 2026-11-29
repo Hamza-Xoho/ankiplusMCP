@@ -101,8 +101,9 @@ Why students use it:
   a built-in OCR model; nothing else to install.
 * **Your files stay yours.** AnkiPlus runs on your computer, reads only the
   lecture folders you choose, and never edits the originals.
-* **One-click install, automatic updates.** A Claude Desktop extension, or one
-  command for Claude Code.
+* **One install, automatic updates.** A Claude plugin that brings the server
+  and its card-writing skill together in Claude Code, or a Claude Desktop
+  extension plus the skill from the same plugin marketplace.
 
 > [!NOTE]
 > AnkiPlus is an MCP server: a set of tools that Claude uses. It has no window
@@ -206,25 +207,46 @@ accident. Claude reaches Anki through a separate connector such as
   <img src="docs/images/install-desktop.png" alt="Installing AnkiPlus in Claude Desktop" width="70%">
 </div>
 
-Optional: for the best card-writing guidance, also upload
-**`ankiplusmcp-skill.zip`** from the same release under **Settings → Skills**.
-Without it, Claude reads the same guidance from AnkiPlus when it needs it.
+5. Add the companion skill, which teaches Claude how to write good cards:
+   open **Customize → Plugins**, choose **Add → Add marketplace**, enter
+   `Hamza-Xoho/ankiplusMCP`, then install **AnkiPlus skill**. Turn on **Sync
+   automatically** for that marketplace and the skill stays up to date by
+   itself. It also reaches Claude Code and Cowork on the same account.
+
+Install **AnkiPlus skill**, not the **ankiplusmcp** plugin, in Claude Desktop:
+the full plugin carries a second copy of the server, which chat can't run and
+which would show up twice in Cowork. If you skip the skill, Claude reads the
+same guidance from AnkiPlus when it needs it.
 
 ### Install in Claude Code
 
-With [Node.js][node-url] 18+ and [uv][uv-install] installed, run one command,
-replacing `~/Lectures` with your lecture folder:
+With [uv][uv-install] installed and Claude Code 2.1.275 or later, run one
+command, replacing `~/Lectures` with your lecture folder:
 
 ```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#semver:x init --host claude-code --source-root ~/Lectures
+claude plugin install ankiplusmcp --marketplace Hamza-Xoho/ankiplusMCP --config lecture_folders=~/Lectures
 ```
 
-`init` shows every change before making it, installs a private copy of the
-server, registers it, and installs the companion skill. Restart Claude Code and
-you're done. Repeat `--source-root` for more folders, and put a path with
-spaces in one pair of double quotes.
+That installs the **ankiplusmcp** plugin: the AnkiPlus server and its
+companion skill together. Restart Claude Code (or run `/reload-plugins`). The
+first start downloads about 500 MB, so give it a few minutes; if `/mcp` shows
+AnkiPlus as failed, wait a minute and reconnect it there.
 
-`--host` also accepts `claude-desktop`, `codex`, `opencode` and `hermes`; see
+* **More folders:** separate them with commas,
+  `--config "lecture_folders=~/Lectures,~/My Drive/BMC"`. Leave the option
+  out to let AnkiPlus read the folder Claude Code is working in.
+* **Textbooks:** add `--config books_folders=~/Books`.
+* **Change them later:** `/plugin configure ankiplusmcp@ankiplusmcp`.
+* **Inside Claude Code instead:** `/plugin marketplace add Hamza-Xoho/ankiplusMCP`,
+  then `/plugin install ankiplusmcp@ankiplusmcp`, which asks for the folders.
+
+If you installed AnkiPlus with `npx ... init` before, remove that copy first so
+Claude Code doesn't run two servers:
+`npx -y github:Hamza-Xoho/ankiplusMCP#semver:x uninstall --host claude-code`.
+
+`init` remains the installer for other hosts: `--host` accepts
+`claude-desktop`, `codex`, `opencode` and `hermes` (it needs
+[Node.js][node-url] 18+ and uv); see
 [setup](docs/setup.md#install-and-register). Two more commands help when
 something is missing:
 
@@ -245,13 +267,17 @@ If Claude names your real decks, you're set.
 
 ### Staying up to date
 
-* **Claude Code:** nothing to do. AnkiPlus checks for a new release about twice
-  a day, installs it in the background and switches over the next time you
-  restart Claude Code. To stay on one version, install with a tag and `--pin`,
-  for example `#v0.3.2 init --pin ...`.
-* **Claude Desktop:** Claude tells you when a new version is out. Download the
-  new `.mcpb` from the [latest release][release-url] and install it the same
-  way.
+* **Claude Code (plugin):** open `/plugin`, choose **Marketplaces**, select
+  **ankiplusmcp** and turn on auto-update; new releases then arrive by
+  themselves. Without it, Claude tells you when a new version is out and
+  `/plugin marketplace update ankiplusmcp` fetches it.
+* **Claude Code (`init`) and other hosts:** nothing to do. AnkiPlus checks for
+  a new release about twice a day, installs it in the background and switches
+  over the next time you restart. To stay on one version, install with a tag
+  and `--pin`, for example `#v0.3.2 init --pin ...`.
+* **Claude Desktop:** the skill updates with its marketplace. For the server,
+  Claude tells you when a new version is out. Download the new `.mcpb` from
+  the [latest release][release-url] and install it the same way.
 
 Update checks send only AnkiPlus's version number to GitHub. Set
 `ANKIPLUSMCP_UPDATES=off` to turn them off. Your workspaces are kept between

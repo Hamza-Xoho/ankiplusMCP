@@ -127,3 +127,10 @@ def test_startup_reads_the_cache_and_can_be_turned_off(tmp_path):
     write(install.data/updates.STATE, {'latest': {'version': '0.9.0', 'url': 'u'}})
     assert '0.9.0' in updates.startup({}, install=install, start_thread=False)
     assert updates.startup({'ANKIPLUSMCP_UPDATES': 'off'}, install=install, start_thread=False) is None
+
+
+def test_a_plugin_install_is_told_how_its_host_updates_it(tmp_path):
+    install = Install.detect({'ANKIPLUSMCP_INSTALL': 'plugin'}, version='0.3.2', data=tmp_path)
+    assert install.kind == 'plugin' and not install.auto
+    text = updates.notice(install, {'latest': {'version': '0.4.0', 'url': 'https://example.test/r'}})
+    assert '/plugin marketplace update ankiplusmcp' in text and 'npx' not in text

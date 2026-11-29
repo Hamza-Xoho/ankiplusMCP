@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Copy the companion skill into the Python package so the server can serve it.
+"""Copy the companion skill to the places that ship it.
 
-skills/ankiplusmcp/ is the copy you edit. The server ships a second copy in
-src/ankiplusmcp/companion/ so hosts without skill support (or students who never
-installed the skill) can still read it through get_guidance. Run this after
-editing the skill; scripts/check_versions.py fails while the copies differ.
+skills/ankiplusmcp/ is the copy you edit. Two more copies are generated:
+
+- src/ankiplusmcp/companion/: the server serves it through get_guidance, so
+  hosts without skill support (or students who never installed the skill) can
+  still read it.
+- plugins/ankiplusmcp-skill/skills/ankiplusmcp/: the skill-only Claude plugin
+  for Claude Desktop and claude.ai, whose server comes from the .mcpb.
+
+Run this after editing the skill; scripts/check_versions.py fails while the
+copies differ.
 
 Usage: python scripts/sync_companion.py
 """
@@ -14,14 +20,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT/'skills'/'ankiplusmcp'
-COPY = ROOT/'src'/'ankiplusmcp'/'companion'
+COPIES = (ROOT/'src'/'ankiplusmcp'/'companion', ROOT/'plugins'/'ankiplusmcp-skill'/'skills'/'ankiplusmcp')
+SKIP = shutil.ignore_patterns('.DS_Store', '__pycache__')
 
 
 def main():
-    if COPY.exists():
-        shutil.rmtree(COPY)
-    shutil.copytree(SOURCE, COPY)
-    print(f'copied {SOURCE.relative_to(ROOT)} -> {COPY.relative_to(ROOT)}')
+    for copy in COPIES:
+        if copy.exists():
+            shutil.rmtree(copy)
+        shutil.copytree(SOURCE, copy, ignore=SKIP)
+        print(f'copied {SOURCE.relative_to(ROOT)} -> {copy.relative_to(ROOT)}')
     return 0
 
 

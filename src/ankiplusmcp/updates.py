@@ -8,8 +8,9 @@ CHECK_EVERY seconds; it never delays start and fails quietly offline.
 Installs made by `npx ... init` update themselves: when a newer release appears
 the server starts `ankiplusmcp update` as a detached process, which reruns the
 recorded init command at the new version. Hosts switch to it on their next
-start. Installs made with `init --pin`, the Claude Desktop extension (.mcpb) and
-anything else only get the notice. ANKIPLUSMCP_UPDATES=off turns all of this off.
+start. Installs made with `init --pin`, the Claude Desktop extension (.mcpb),
+the Claude plugin (which its host updates from the marketplace) and anything
+else only get the notice. ANKIPLUSMCP_UPDATES=off turns all of this off.
 """
 import importlib.metadata
 import json
@@ -86,8 +87,8 @@ class Install:
     def detect(cls, env=os.environ, prefix=None, version=None, data=None):
         version = version or importlib.metadata.version('ankiplusmcp')
         data = Path(data) if data else data_dir(env)
-        if env.get('ANKIPLUSMCP_INSTALL') == 'mcpb':
-            return cls('mcpb', version, data)
+        if env.get('ANKIPLUSMCP_INSTALL') in ('mcpb', 'plugin'):
+            return cls(env['ANKIPLUSMCP_INSTALL'], version, data)
         prefix = Path(prefix or sys.prefix)
         runtimes = data/'runtime'
         if prefix.parent != runtimes:
@@ -130,6 +131,10 @@ def notice(install, state):
     if install.kind == 'init':
         return (head + 'This install is pinned, so it does not update itself. Once, at a natural break, tell the user they can '
                 f'update by running this in a terminal and then restarting Claude: {install.rerun_command()}')
+    if install.kind == 'plugin':
+        return (head + 'Once, at a natural break, tell the user: in Claude Code run /plugin marketplace update ankiplusmcp '
+                'and then /reload-plugins (or restart Claude Code). To get updates automatically, open /plugin, choose '
+                'Marketplaces, select ankiplusmcp and turn on auto-update.')
     if install.kind == 'mcpb':
         return (head + f'Once, at a natural break, tell the user: download ankiplusmcp-{version}.mcpb from {url}, '
                 'drag it into Claude Desktop (Settings, Extensions) and install it over the old one, then quit and reopen Claude Desktop.')

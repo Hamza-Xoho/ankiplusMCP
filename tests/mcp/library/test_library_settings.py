@@ -86,3 +86,18 @@ def test_unexpanded_host_placeholder_is_not_a_books_folder(tmp_path):
     assert settings.configured_books_folders(None, env) == [tmp_path]
     assert settings.configured_books_folders(['${x}', '/b'], {}) == [Path('/b')]
     assert settings.configured_books_folders(['/b/${x}'], {}) == [Path('/b/${x}')]  # only a whole placeholder
+
+
+def test_a_plugin_passes_folder_lists_joined_with_commas(tmp_path):
+    plugin = {'ANKIPLUSMCP_INSTALL': 'plugin'}
+    a, b = tmp_path/'a', tmp_path/'b, c'
+    a.mkdir(); b.mkdir()
+    env = {**plugin, 'ANKIPLUS_SOURCE_ROOTS': f'{a},{b}', 'ANKIPLUS_BOOKS_FOLDERS': ''}
+    assert settings.configured_source_roots(None, env) == ([a, b], 'env')  # 'b, c' is one folder
+    assert settings.configured_source_roots(None, {**plugin, 'ANKIPLUS_SOURCE_ROOTS': f'{a}, /x'}) == ([a, Path('/x')], 'env')
+    assert settings.configured_source_roots(None, {**plugin, 'ANKIPLUS_SOURCE_ROOTS': str(b)}) == ([b], 'env')
+    assert settings.configured_source_roots(None, env | {'ANKIPLUS_SOURCE_ROOTS': ''}) is None
+    assert settings.configured_books_folders(None, env) == []
+    assert settings.configured_books_folders(None, {**plugin, 'ANKIPLUS_BOOKS_FOLDERS': f'{a}, ~/x'}) == [a, Path.home()/'x']
+    # other installs keep os.pathsep only
+    assert settings.configured_source_roots(None, {'ANKIPLUS_SOURCE_ROOTS': f'{a},{b}'}) == ([Path(f'{a},{b}')], 'env')
