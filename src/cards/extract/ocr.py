@@ -8,6 +8,7 @@ Two engines, chosen by `backend()`:
 Both return the same word dicts, so every step after the engine is shared.
 """
 from collections import defaultdict
+import re
 import os
 
 PSM_MODES = [11, 6, 12, 4]
@@ -253,8 +254,8 @@ def merge_stacked_lines(regions, gap_ratio=0.8, overlap_frac=0.45):
             vgap = r["top"] - (m["top"] + m["height"])
             same_size = 0.5 <= (r["height"] / lh) <= 2.0
             if (inter / narrow >= overlap_frac
-                    and -0.25 * lh <= vgap <= gap_ratio * lh
-                    and same_size):
+                    and -0.5 * lh <= vgap <= gap_ratio * lh   # padded boxes of adjacent lines overlap
+                    and same_size and continues(m["text"], r["text"])):
                 bottom = max(m["top"] + m["height"], r["top"] + r["height"])
                 right = max(r1, r2)
                 m["left"] = min(l1, l2)
@@ -274,6 +275,72 @@ def merge_stacked_lines(regions, gap_ratio=0.8, overlap_frac=0.45):
     return out
 
 
+# A line ending in one of these words runs on into the next line of the same label.
+_RUN_ON = {"of", "and", "the", "to", "from", "with", "for", "in", "or", "on", "into", "at", "by"}
+
+
+def continues(above, below):
+    """Whether line `below` continues the label ending with `above`, rather than starting a new one.
+
+    A column of separate labels ("Sphenoid bone" / "Nasopharyngeal tonsil" /
+    "Tubal elevation") is stacked exactly like one multi-line label, and merging
+    it would hide every structure in the column behind one mask. A new label
+    starts with a capital letter; a continuation starts in lower case or with
+    punctuation ("(CN IX)"), or follows a line that plainly runs on ("Pharyngeal
+    branch of" / "[IX]"). ALL-CAPS labels ("SMOOTH" / "ENDOPLASMIC" /
+    "RETICULUM") carry no case signal, so they keep stacking."""
+    first = below.lstrip(" •·▪*–-")[:1]
+    if not first.isalpha() or first.islower():
+        return True
+    words = above.split()
+    if words and (words[-1].lower() in _RUN_ON or above.rstrip().endswith(("-", ",", "/"))):
+        return True
+    # "Sublingual" / "Gland": a lone head noun finishes the label above unless that label already has one.
+    if words and _norm(words[-1]) in _POSITIONAL and len(words) == 1:
+        return True                     # "Superior" / "Constrictor", "Greater" / "Palatine Foramen"
+    tail = below.split()
+    if (len(tail) == 1 and _norm(tail[0]) in _HEAD_NOUNS and words
+            and _norm(words[-1]) not in _HEAD_NOUNS):
+        return True
+    return above.isupper() and below.isupper()
+
+
+# A lone positional word on a line ("Superior") is the start of a name that wraps.
+_POSITIONAL = {"superior", "inferior", "middle", "posterior", "anterior", "lateral", "medial", "greater",
+               "lesser", "external", "internal", "common", "deep", "superficial", "left", "right",
+               "ascending", "descending", "transverse", "proximal", "distal", "major", "minor"}
+
+
+# Nouns that end an anatomical name; alone on a line they belong to the label above.
+_HEAD_NOUNS = {"gland", "glands", "duct", "ducts", "nerve", "nerves", "artery", "arteries", "vein", "veins",
+               "muscle", "muscles", "ligament", "bone", "tonsil", "fold", "cell", "cells", "process",
+               "cartilage", "fossa", "tubercle", "recess", "sinus", "membrane", "tissue", "lobe", "node",
+               "nodes", "plexus", "ganglion", "canal", "tube", "fascia", "a", "n", "v", "m"}
+
+
+def garbled(text):
+    """True when a word's letter case flips inside it the way OCR misreads stylised titles.
+
+    Real labels are lower, Title or UPPER case words, plus short abbreviations
+    (mRNA, IgA). Words such as "pOSteTTOT", "TIee" or "VIewS" are misreads."""
+    import re
+    if any(not (len(w) <= 4 or w.islower() or w.isupper() or _MIXED_CASE_OK.fullmatch(w))
+           for w in re.findall(r"[A-Za-z]+", text)):
+        return True
+    # Latin letters mixed with another script inside one word ("TபԻนlar") are a misread.
+    for word in re.findall(r"[^\W\d_]+", text):
+        if re.search(r"[A-Za-z]", word) and any(ord(c) > 0x24F for c in word):
+            return True
+    return False
+
+
+# Mixed case that real terms use: Title, CamelCase names (McDonald, DiGeorge) and
+# acronyms with short lower-case affixes (ATPase, DNase, tRNAs, miRNA, snRNPs).
+_MIXED_CASE_OK = re.compile(r"(?:[A-Z][a-z]+)+|[a-z]{0,3}[A-Z]{2,}[a-z]{0,3}s?|[A-Z][a-z]{0,2}[A-Z]{2,}[a-z]{0,3}s?")
+
+GARBLED_BELOW = 90   # a case-scrambled region under this confidence is dropped, not offered as a label
+
+
 def _norm(t):
     return t.lower().strip(" .,:;()")
 
@@ -289,7 +356,7 @@ def _is_junk(text, region_top):
     if _norm(t) in _JUNK_EXACT:
         return True
     # URLs / citation lines, usually along the bottom edge
-    if any(m in low for m in ("http", "www.", ".com", ".org", "/units", "://")):
+    if any(m in low for m in ("http", "www.", ".com", ".org", "/units", "://", "copyright", "©")):
         return True
     if region_top > 0.93 and (len(t) > 14 or "/" in t):
         return True
@@ -365,7 +432,8 @@ def extract(path, min_conf=20, min_len=2, pad=0.004, group=True):
             "width":  round(min(1.0, m["width"] / SW + 2 * pad), 4),
             "height": round(min(1.0, m["height"] / SH + 2 * pad), 4),
         })
-    regions = [r for r in regions if _looks_like_label(r)]
+    regions = [r for r in regions if _looks_like_label(r)
+               and not (r["conf"] < GARBLED_BELOW and garbled(r["text"]))]
     regions = merge_stacked_lines(regions)
     regions.sort(key=lambda r: (r["top"], r["left"]))
 

@@ -12,6 +12,38 @@ Claude Desktop extension and the skill zip attached.
   slides left out) as a numbered list. Reply with the numbers you want and only
   those are unsuspended. Keyword hits outside the lecture's scope are left out.
 
+## 0.3.6 (2026-11-29)
+
+- **Finished extractions list image-occlusion candidates.** The `extract_source`
+  job result now carries a `figures` summary: counts, and the labelled diagrams
+  ranked by clean OCR labels, with logos, title banners, text slides and
+  repeated figures left out. The full list is `source/occlusion_candidates.json`,
+  and each figure in `list_figures` has a `quality` record.
+- OCR no longer merges a column of separate labels ("Sphenoid bone",
+  "Nasopharyngeal tonsil", ...) into one region, so one mask no longer hides a
+  whole column. Multi-line labels still merge.
+- OCR drops case-scrambled misreads of stylised text ("TIee pOSteTTOT VIewS")
+  and copyright lines. Existing extractions are redone once (cache version 6).
+- `build_occlusion` returns every field of the stock Image Occlusion note type
+  (empty Header, Back Extra and Comments), which the Anki MCP requires.
+- Companion skill: courses that already use image occlusion get it for labelled
+  diagrams by default; a skipped diagram gets a reason in the report.
+
+Merged:
+
+- Rank image-occlusion candidates and clean up OCR figure labels (#10)
+
+## 0.3.5 (2026-11-29)
+
+- Claude is pointed at the companion guidance even in setups that drop MCP
+  server instructions (for example a cloud session using a linked computer):
+  `capabilities`, `create_workspace`, `get_workspace` and `list_workspaces`
+  now return a one-line `guidance` hint, and their descriptions say the same.
+
+Merged:
+
+- Carry the companion-guidance pointer in tool results (#9)
+
 ## 0.3.4 (2026-11-29)
 
 - `check_cards` warns about cloze answers that a card gives away (`LEAK`, for

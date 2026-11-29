@@ -123,9 +123,11 @@ def _figures(slide):
             for region in figure.get('ocr_labels') or []
             if isinstance(region, dict) and region.get('text', '').strip()))
         kind = 'anatomy_diagram' if len(labels) >= 5 else ('diagram' if labels else 'image')
+        quality = figure.get('quality') or {}
         result.append({'id': figure.get('fig_id'), 'file': figure.get('file'),
                        'label_count': len(labels), 'type': kind,
-                       'label_summary': ', '.join(labels)[:400]})
+                       'label_summary': ', '.join(labels)[:400],
+                       **{key: quality[key] for key in ('chrome', 'duplicate_of') if key in quality}})
     return result
 
 
