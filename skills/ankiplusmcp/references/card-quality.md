@@ -59,11 +59,23 @@ ambiguous reverse cards. This is an illustration, not an Anki payload schema.
 ## Make the back useful
 
 The front must be answerable before the back appears. The back is where
-understanding lives: a short why (the mechanism, what the name means, why it
-matters clinically or practically), a contrast or mnemonic, a relevant figure,
-then the source reference. [Reviewing cards](reviewing-existing-cards.md) has more
-on writing Extras. Use enough explanation to resolve likely confusion; neither a fixed
-line limit nor an image on every card improves quality by itself.
+understanding lives, and it is read in a few seconds mid-review, so it has to
+work at a glance. Shared decks such as AnKing show the shape: one to three short
+bullets, each doing one job, often with a picture carrying most of the context.
+Useful jobs, roughly in order of value:
+- the why: the mechanism or what the name means, in one line;
+- a real case or clinical consequence that makes the fact matter;
+- the contrast with the thing it is most often confused with, or a mnemonic;
+- a figure: a labelled diagram, scan or clinical photo, ideally the textbook's own.
+
+A textbook or other reference is a source for this context and for figures, not
+material to summarise onto the card. Pick the one or two things that help, and
+leave the rest out. Put the source in a short, quiet footer line rather than in
+the text ("Gray's says..." and page numbers mid-sentence make a back slower to
+read). Keep source disagreements and long reasoning in the build report; the
+card gets one short warning line only when the disagreement changes the answer.
+[Reviewing cards](reviewing-existing-cards.md) has more on writing Extras. Neither
+a fixed line limit nor an image on every card improves quality by itself.
 
 For an AnKing-like style, bold the main subject, emphasise meaning-changing
 qualifiers sparingly, and format chemistry/units correctly. Follow the user's

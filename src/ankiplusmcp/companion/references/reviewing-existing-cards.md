@@ -35,7 +35,9 @@ order of value:
 - a mnemonic, if a good one exists;
 - an orientation line for image cards (what view, which way is anterior).
 
-Keep it short enough to read in a few seconds during review. Build on what's
+Keep it short enough to read in a few seconds during review: a few short
+bullets and a figure usually beat a paragraph. When a textbook is available, use
+it to choose the most helpful context and figure, not to add every related fact. Build on what's
 already there: keep the user's existing useful text, figures and source lines,
 and add around them. A card whose Extra already does this job needs no change.
 
