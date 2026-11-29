@@ -71,8 +71,14 @@ and note types alone unless the task is about them. Deleting is a last resort an
 needs an explicit request; suspending and tagging is the usual way to retire a card.
 
 **Respect the user's conventions and shared content.** Follow their tag scheme, note
-types and deck structure. Shared decks (AnKing, AnkiHub-linked notes) are not the
-place for personal edits: propose unsuspending or a personal supplement instead.
+types and deck structure. A lecture's new notes belong in a deck of their own:
+never merge them into a parent or discipline deck where they mix with other
+lectures. If the Anki MCP can't create the usual path (some limit deck depth),
+create the lecture's deck at a depth it accepts, named the user's way, and tell the
+user where to drag it. Confirm the target deck exists before generating a write,
+and don't record a workaround as the user's convention. Shared decks (AnKing,
+AnkiHub-linked notes) are not the place for personal edits: propose unsuspending
+or a personal supplement instead.
 Note IDs and card IDs differ; suspension and unsuspension take card IDs.
 
 **Authorization comes from the user.** Do what they asked. If they asked to see
@@ -96,9 +102,17 @@ forever. Reviewers, OCR and renders are tools for a named uncertainty, not steps
 run every time. Zero new cards is a legitimate result; a card count or tier
 percentage is never a target.
 
+Each turn re-reads the whole conversation, so a few full turns cost less than many
+small ones. Load the tools you expect to need in one go, run independent work in
+parallel (workspaces and extractions for several lectures, unrelated searches), and
+write a batch once its decisions are made. Don't fetch what you already have:
+search results often carry the fields needed, and full note info for shared-deck
+notes is mostly long tag lists. Try the main path before any fallback; a fallback
+that helped last time is not a reason to run it first.
+
 Keep a compact record of decisions as you go, so a later turn or a new session can
 resume without redoing work. For builds, a row per requirement works well:
-requirement | source page | existing card IDs | remaining gap or reason excluded.
+requirement | source page | existing card IDs | new note IDs, or gap and reason excluded.
 For reviews, a before/after per note with a one-line reason.
 
 Stop when each requirement is covered, deliberately excluded or explicitly
@@ -111,7 +125,9 @@ the card as unresolved rather than restarting the batch.
   Re-read the workspace after a job or artifact-producing call; a `STALE` error
   means refresh, not bypass.
 - `extract_source`, `export_figures`, `ocr_image` and `render_cards` return jobs:
-  follow `get_job` to a terminal state before using the result.
+  follow `get_job` to a terminal state before using the result. Text can be ready
+  before figures; starting on it early is fine, but come back for the figures
+  before deciding what the build needs.
 - `save_cards` replaces the local card set, so include the cards you meant to keep.
 - `prepare_write` produces payloads; it does not touch Anki. Send them through the
   Anki MCP and keep the actual responses.
@@ -126,5 +142,10 @@ the card as unresolved rather than restarting the batch.
 Lead with what happened, then what needs the user. Keep these apart: existing
 cards already active, cards unsuspended, notes edited, new notes and the cards
 they generated, items skipped or held (with why), and anything proposed but not
-executed. Name unresolved gaps and suspected source errors. After writes, remind
-the user to sync Anki.
+executed. Name unresolved gaps and suspected source errors. If the user has a step
+to do, such as dragging a lecture deck into place, say exactly what and where.
+After writes, remind the user to sync Anki.
+
+If you write a report file for a build, put the decision record in it rather than
+in the chat, so a later "adjust this lecture" can start from it instead of
+searching again.
