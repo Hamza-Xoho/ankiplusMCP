@@ -52,10 +52,13 @@ class Cards:
             Card.model_validate(card)
             def finding(code,message,severity='blocker'):
                 findings.append({'code':code,'card_id':card['id'],'message':message,'severity':severity})
-            from .validation import cloze_errors, io_errors
+            from .validation import cloze_errors, io_errors, cloze_leak_warnings, cloze_list_warnings
             if card['kind']=='cloze':
                 for message in cloze_errors(' '.join(card['fields'].values())):
                     finding('CLOZE',message)
+                front=' '.join(v for v in card['fields'].values() if CLOZE.search(v))
+                for code,message in cloze_leak_warnings(front)+cloze_list_warnings(front):
+                    finding(code,message,'warn')
             if card['kind']=='io':
                 for message in io_errors(card['fields']):
                     finding('IO',message)

@@ -373,8 +373,11 @@ check uses these records; saving them does not change cards or extract a source.
 **Inputs:** `workspace`, optional `ids`, `house_style=false`, `coverage=false`.
 **Returns:** `findings` with codes/severity, `blockers`, optional `coverage`,
 `checked`, and `source_accuracy_verified: false`. Card-only technical checks
-need no lecture. Coverage requires completed extraction; early text gives
-`LABELS_PENDING`.
+need no lecture. Cloze cards also get two warnings (never blockers): `LEAK`
+when an answer can be read from what its own card shows (a visible sibling
+contains it or shares its stem, as with thyropharyngeus and thyroid; or the
+surrounding text or the card's own hint contains it), and `LIST` when one cloze holds a list of three or more items.
+Coverage requires completed extraction; early text gives `LABELS_PENDING`.
 
 **Example:** `check_cards {"workspace":"WORKSPACE","coverage":true}`.
 
