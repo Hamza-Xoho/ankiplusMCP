@@ -1,6 +1,8 @@
 """Every sentence the library shows a student: plain words, at most one action, no internals."""
 from __future__ import annotations
 
+import os
+
 
 def _books(n: int) -> str:
     return "Your book is" if n == 1 else f"Your {n} books are"
@@ -45,7 +47,22 @@ def access_denied(title: str) -> str:
 
 
 def no_folder() -> str:
-    return "You haven't chosen a Books folder yet. Add it in the Books folder field of the AnkiPlus settings."
+    if os.environ.get("ANKIPLUSMCP_INSTALL") == "mcpb":  # read at call time: Claude Desktop extension install
+        return ("You haven't chosen a Books folder yet. In Claude Desktop, open Settings, then Extensions, "
+                "then AnkiPlus, and pick it in the Books folder field.")
+    return ("You haven't chosen a Books folder yet. Run npx ankiplusmcp init --books followed by "
+            "your folder, then restart Claude.")
+
+
+def conflict_rule_missing() -> str:
+    return "I don't know yet which to follow when your slides and a book disagree: the slides, the book, or ask you each time."
+
+
+def reading_estimate(seconds: float) -> str:
+    hours = round(seconds / 3600)
+    if seconds < 1800 or hours < 1:
+        return "under an hour"
+    return "about 1 hour" if hours == 1 else f"about {hours} hours"
 
 
 def setup_needed() -> str:

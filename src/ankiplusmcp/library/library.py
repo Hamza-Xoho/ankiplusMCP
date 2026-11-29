@@ -75,6 +75,10 @@ def _next(offset: int, limit: int, total: int):
     return offset + limit if offset + limit < total else None
 
 
+DEFAULT_TEXT_SECONDS = 0.05
+DEFAULT_OCR_SECONDS = 2.0
+
+
 class Library:
     def __init__(self, root: Path, folders: list[Path], settings_path: Path, open_doc=None, ocr=None):
         self.root = Path(root)
@@ -304,17 +308,51 @@ class Library:
         books = [r for r in self.catalog.load()["books"].values() if r["status"] != "missing"]
         return {"books": len(books), "setup_needed": self._settings() is None}
 
+    def save_settings(self, **changes) -> dict:
+        """Merge settings (None values are ignored); the first study_mode sets a matching conflict rule."""
+        from ..settings import save_library_settings
+        changes = {k: v for k, v in changes.items() if v is not None}
+        mode = changes.get("study_mode")
+        current = self._settings()
+        if mode in ("slides", "books") and "conflict_rule" not in changes \
+                and (current is None or current.conflict_rule is None):
+            changes["conflict_rule"] = "slides" if mode == "slides" else "book"
+        if "current_subjects" in changes:
+            changes["current_subjects"] = tuple(changes["current_subjects"])
+        save_library_settings(self.settings_path, **changes)
+        return self.status()
+
+    def _estimate(self, state: dict, mapped: list[dict]) -> str | None:
+        rates = state.get("rates") or {}
+        text_rate = rates.get("layer") or DEFAULT_TEXT_SECONDS
+        ocr_rate = rates.get("ocr") or DEFAULT_OCR_SECONDS
+        seconds, any_left = 0.0, False
+        for r in mapped:
+            left = [c for c in r["chapters"] if c["state"] != "parsed"]
+            pages = sum(c["pdf_end"] - c["pdf_start"] + 1 for c in left)
+            if not pages:
+                continue
+            any_left = True
+            ocr = len({p for p in r.get("needs_parse", []) if any(c["pdf_start"] <= p <= c["pdf_end"] for c in left)})
+            seconds += ocr * ocr_rate + max(pages - ocr, 0) * text_rate
+        return messages.reading_estimate(seconds) if any_left else None
+
     def status(self) -> dict:
         state = self.catalog.load()
         cfg = self._settings()
         books = self._books()
-        needs: list[str] = [messages.unreachable(f) for f in self._unreachable]
+        needs: list[str] = [messages.setup_needed()] if cfg is None else []
+        if not self.folders:
+            needs.append(messages.no_folder())
+        needs += [messages.unreachable(f) for f in self._unreachable]
         needs += [messages.still_fetching(t) for t in self._fetching]
         for r in books:
             sentence = {"not_downloaded": messages.not_downloaded, "unreadable": messages.unreadable,
                         "access_denied": messages.access_denied, "missing": messages.missing}.get(r["status"])
             if sentence:
                 needs.append(sentence(r["title"]))
+        if cfg is not None and cfg.study_mode == "both" and cfg.conflict_rule is None:
+            needs.append(messages.conflict_rule_missing())
         mapped = [r for r in books if r["status"] == "mapped"]
         unparsed = any(c["state"] != "parsed" for r in mapped for c in r["chapters"])
         pending = sum(1 for r in books if r["status"] == "pending")
@@ -340,6 +378,7 @@ class Library:
                        "searchable": r["status"] == "mapped" and r.get("text_quality") in ("good", "spaced")}
                       for r in books],
             "message": message,
+            "estimate": self._estimate(state, mapped),
             "needs_you": needs,
         }
 

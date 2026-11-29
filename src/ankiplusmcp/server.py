@@ -64,36 +64,48 @@ class API:
                 'missing_dependency_remedy':doctor.FIXES,
                 'library':self.s.library.summary()}
 
+    def _flag_setup(self, result: dict) -> dict:
+        if self.s.library.summary()['setup_needed']: result={**result,'setup_needed':True,'guidance':SETUP_GUIDANCE}
+        return result
+
     def library_status(self) -> dict:
-        """Show the textbook library: setup state, each book with its mapped/parsed progress and searchability, and anything the student must do, in plain sentences to pass on."""
+        """Show the textbook library: setup state, each book with its mapped/parsed progress and searchability, a plain-words reading-time estimate, and anything the student must do, in plain sentences to pass on."""
         self.s.library.refresh()
-        return self.s.library.status()
+        return self._flag_setup(self.s.library.status())
+
+    def save_library_settings(self, study_mode: Literal['slides','books','both'] | None=None,
+                              conflict_rule: Literal['slides','book','ask'] | None=None,
+                              current_subjects: Annotated[list[Annotated[str,Field(min_length=1,max_length=60)]],Field(max_length=20)] | None=None,
+                              parser: Literal['local','llamaparse'] | None=None) -> dict:
+        """Save the student's textbook-library setup answers (only the fields given change). Setting study_mode first also sets the conflict rule: slides for 'slides', book for 'books'; for 'both' ask the student which wins. Cannot add folders; the Books folder is chosen in the host's settings. Returns the library status."""
+        try: return self.s.library.save_settings(study_mode=study_mode,conflict_rule=conflict_rule,current_subjects=current_subjects,parser=parser)
+        except ValueError as exc: raise DomainError('SETTINGS',str(exc),'Use one of the listed values.') from exc
 
     def library_map(self, book: Annotated[str,Field(min_length=1,max_length=200)], section: Annotated[str,Field(max_length=40)] | None=None,
                     depth: Annotated[int,Field(ge=1,le=4)]=2, offset: Offset=0,
                     limit: Annotated[int,Field(ge=1,le=300)]=100) -> dict:
         """Read a book's heading tree (book id or title fragment), or the subtree of one heading id, with PDF and printed pages and parse state. depth counts heading levels: for the whole book, 1 = top-level chapters only, 2 = chapters and their sections; with a section, the section itself plus up to depth levels below it. Paginated; use next_offset."""
         self.s.library.refresh()
-        return self.s.library.map(book,section,depth,offset,limit)
+        return self._flag_setup(self.s.library.map(book,section,depth,offset,limit))
 
     def search_library(self, query: Annotated[str,Field(min_length=1,max_length=200)], book: Annotated[str,Field(max_length=200)] | None=None,
                        offset: Offset=0, limit: Annotated[int,Field(ge=1,le=50)]=20) -> dict:
         """Keyword search across textbook headings, figure captions and page text: book, section path, printed page and a short snippet. Headings rank first."""
         self.s.library.refresh()
-        return self.s.library.search(query,book,offset,limit)
+        return self._flag_setup(self.s.library.search(query,book,offset,limit))
 
     def read_section(self, book: Annotated[str,Field(min_length=1,max_length=200)], section: Annotated[str,Field(max_length=40)] | None=None,
                      pages: Annotated[str,Field(max_length=40)] | None=None, offset: Offset=0,
                      limit: Annotated[int,Field(ge=1,le=24000)]=12000) -> dict:
         """Read one textbook section (heading id from library_map) or a page range ("1040-1052" printed, "pdf:12-20" PDF pages), with [p. N] printed page markers. Bounded; use next_offset."""
         self.s.library.refresh()
-        return self.s.library.read(book,section,pages,offset,limit)
+        return self._flag_setup(self.s.library.read(book,section,pages,offset,limit))
 
     def list_book_figures(self, book: Annotated[str,Field(min_length=1,max_length=200)], section: Annotated[str,Field(max_length=40)] | None=None,
                           offset: Offset=0, limit: Annotated[int,Field(ge=1,le=100)]=20) -> dict:
         """List a textbook's figure captions (optionally within one section id from library_map) with PDF and printed pages. Each figure id works with get_book_figure."""
         self.s.library.refresh()
-        return self.s.library.figures(book,section,offset,limit)
+        return self._flag_setup(self.s.library.figures(book,section,offset,limit))
 
     def get_book_figure(self, workspace: Workspace, figure: Annotated[str,Field(min_length=1,max_length=200)],
                         zoom: Annotated[int,Field(ge=1,le=6)]=3) -> dict:
@@ -276,6 +288,7 @@ async def resolve_roots(server, store):
     store.set_source_roots([fallback] if fallback else [],'cwd' if fallback else 'none')
 
 
+SETUP_GUIDANCE='Run the library setup in get_guidance topic "textbook-library" first.'
 INSTRUCTIONS=('Mechanical helpers for making and improving Anki cards from lecture material: extraction, OCR, image occlusion, '
               'checks, previews and write payloads. A separate Anki MCP does every collection read and write. '
               +GUIDANCE_HINT+' Choose tools according to the user request; there is no mandatory pipeline.')
