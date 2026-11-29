@@ -1,0 +1,195 @@
+"""Tier-2 per-chapter parse, queue order and on-demand parsing."""
+from __future__ import annotations
+
+import pytest
+from filelock import FileLock
+
+from ankiplusmcp.library import messages
+from ankiplusmcp.library.parse import parse_chapter, queue
+from ankiplusmcp.settings import LibrarySettings
+
+
+
+BLANKS = {2: "", 3: ""}  # pages 2 and 3 have no text layer
+
+
+@pytest.fixture
+def blank_lib(tmp_path, make_book):
+    """A library with one book: chapter 1 = pages 1-4 (2 and 3 blank), chapter 2 = pages 5-8."""
+    from ankiplusmcp.library import Library
+    books = tmp_path / "Books"
+    (books / "Anatomy").mkdir(parents=True)
+    make_book(pages=8, toc=[[1, "Pharynx", 1], [1, "Larynx", 5]], body=BLANKS,
+              path=books / "Anatomy" / "Scanned_Notes.pdf")
+    library = Library(tmp_path / "library", [books], tmp_path / "config" / "library-settings.json")
+    library.refresh(force=True, wait=None)
+    (rec,) = library.catalog.load()["books"].values()
+    return library, rec["id"]
+
+
+def _chapter(library, bid, n):
+    rec = next(r for r in library.catalog.load()["books"].values() if r["id"] == bid)
+    return next(c for c in rec["chapters"] if c["n"] == n)
+
+
+def test_chapter_parse_ocrs_only_pages_without_text(blank_lib):
+    lib, bid = blank_lib
+    calls = []
+    ok = parse_chapter(lib, bid, 1, ocr=lambda p: calls.append(p.number) or "Constrictor muscles of the wall")
+    assert ok and calls == [1, 2]  # 0-based page numbers of PDF pages 2 and 3
+    assert lib.search("constrictor", None, 0, 5)["total"] == 2
+    assert _chapter(lib, bid, 1)["state"] == "parsed"
+    assert _chapter(lib, bid, 2)["state"] == "mapped"
+    rec = lib.resolve_book(bid)
+    assert rec["needs_parse"] == []
+    rates = lib.catalog.load()["rates"]
+    assert rates["layer"] >= 0 and rates["ocr"] >= 0
+    pages = {r["pdf_page"]: r["origin"] for r in lib.index.pages(bid, 1, 4)}
+    assert pages == {1: "layer", 2: "ocr", 3: "ocr", 4: "layer"}
+
+
+def test_chapter_parse_keeps_good_layer_without_ocr(blank_lib):
+    lib, bid = blank_lib
+    calls = []
+    assert parse_chapter(lib, bid, 2, ocr=lambda p: calls.append(p.number) or "x")
+    assert calls == []
+    assert _chapter(lib, bid, 2)["state"] == "parsed"
+
+
+def test_chapter_lock_excludes_second_parser(blank_lib):
+    lib, bid = blank_lib
+    with FileLock(lib.root / "books" / bid / ".ch-1.lock"):
+        assert parse_chapter(lib, bid, 1, ocr=lambda p: "never") is False
+    assert _chapter(lib, bid, 1)["state"] == "mapped"
+
+
+def test_failure_marks_chapter_failed_with_plain_reason(blank_lib):
+    lib, bid = blank_lib
+
+    def boom(page):
+        raise RuntimeError("tesseract exploded at 0xdeadbeef")
+
+    assert parse_chapter(lib, bid, 1, ocr=boom) is False
+    ch = _chapter(lib, bid, 1)
+    assert ch["state"] == "failed"
+    assert ch["reason"].endswith(".") and "0x" not in ch["reason"] and "tesseract" not in ch["reason"]
+    assert (bid, 1) not in queue(lib.catalog.load(), None, [])
+
+
+def test_cancel_leaves_chapter_mapped(blank_lib):
+    lib, bid = blank_lib
+    assert parse_chapter(lib, bid, 1, ocr=lambda p: "text", cancel=lambda: True) is False
+    assert _chapter(lib, bid, 1)["state"] == "mapped"
+
+
+def test_interrupted_chapter_resumes(blank_lib):
+    lib, bid = blank_lib
+    seen = []
+
+    def flaky(page):
+        seen.append(page.number)
+        if len(seen) == 2:
+            raise KeyboardInterrupt
+        return "Recovered constrictor text"
+
+    lib.ocr = flaky
+    with pytest.raises(KeyboardInterrupt):
+        lib.parse_next(lambda: False)
+    assert _chapter(lib, bid, 1)["state"] == "mapped"
+    assert lib.index.pages(bid, 2, 2)[0]["origin"] == "none"  # nothing half-written
+    lib.ocr = lambda p: "Recovered constrictor text"
+    assert lib.parse_next(lambda: False) == (bid, 1)
+    assert _chapter(lib, bid, 1)["state"] == "parsed"
+    assert lib.parse_next(lambda: False) == (bid, 2)
+    assert lib.parse_next(lambda: False) is None
+
+
+def test_parse_next_skips_chapter_locked_elsewhere(blank_lib):
+    lib, bid = blank_lib
+    lib.ocr = lambda p: "text from ocr"
+    with FileLock(lib.root / "books" / bid / ".ch-1.lock"):
+        assert lib.parse_next(lambda: False) == (bid, 2)
+    assert _chapter(lib, bid, 1)["state"] == "mapped"
+
+
+def _book(bid, subject, pages, states, status="mapped"):
+    return {"id": bid, "sha256": bid * 4, "title": bid, "subject": subject, "pages": pages, "status": status,
+            "chapters": [{"n": i + 1, "title": f"c{i + 1}", "pdf_start": 1, "pdf_end": 1, "state": s}
+                         for i, s in enumerate(states)]}
+
+
+def test_queue_order_wanted_then_current_subjects_then_small_books():
+    books = [
+        _book("big", "Pathology", 900, ["mapped", "mapped"]),
+        _book("small", "Pathology", 50, ["mapped", "parsed", "failed"]),
+        _book("phys", "Physiology", 400, ["mapped"]),
+        _book("anat", "Anatomy", 300, ["parsed", "mapped"]),
+        _book("anat2", "Anatomy", 100, ["mapped"]),
+        _book("gone", "Anatomy", 10, ["mapped"], status="missing"),
+    ]
+    state = {"books": {b["sha256"]: b for b in books}}
+    settings = LibrarySettings(current_subjects=("Physiology", "anatomy"))
+    wanted = [("big", 2), ("small", 2), ("gone", 1), ("big", 2), ("nope", 1)]
+    assert queue(state, settings, wanted) == [
+        ("big", 2),                              # wanted first (parsed/missing/unknown ones dropped)
+        ("phys", 1),                             # then current subjects, in their order
+        ("anat2", 1), ("anat", 2),               # same subject: smaller book first
+        ("small", 1), ("big", 1),                # then the rest by page count, largest last
+    ]
+    assert queue(state, None, []) == [("small", 1), ("anat2", 1), ("anat", 2), ("phys", 1), ("big", 1), ("big", 2)]
+
+
+def test_want_persists_in_library_json(blank_lib):
+    lib, bid = blank_lib
+    lib.want(bid, [2, 1])
+    lib.want(bid, [2])
+    assert lib.catalog.load()["wanted"] == [[bid, 2], [bid, 1]]
+    lib.ocr = lambda p: "ocr text"
+    assert lib.parse_next(lambda: False) == (bid, 2)  # wanted order beats book order
+    assert lib.catalog.load()["wanted"] == [[bid, 1]]
+
+
+def test_read_section_with_missing_pages_starts_on_demand_parse(blank_lib):
+    lib, bid = blank_lib
+    lib.ocr = lambda p: "Constrictor muscles from the scan"
+    first = lib.read(bid, pages="pdf:1-4")
+    assert first["missing_pages"] == [2, 3]
+    assert first["parsing"] is True
+    assert first["message"] == messages.parsing_now("Scanned Notes", 2, 3)
+    assert "[pdf p. 1]" in first["text"]
+    lib._ondemand.join(30)
+    assert not lib._ondemand.is_alive()
+    second = lib.read(bid, pages="pdf:1-4")
+    assert second["missing_pages"] == [] and second["parsing"] is False and "message" not in second
+    assert "Constrictor muscles from the scan" in second["text"]
+    assert lib.status()["books"][0]["chapters_parsed"] == 1
+
+
+def test_read_does_not_reparse_failed_chapter(blank_lib):
+    lib, bid = blank_lib
+    parse_chapter(lib, bid, 1, ocr=lambda p: (_ for _ in ()).throw(RuntimeError("x")))
+    out = lib.read(bid, pages="pdf:1-4")
+    assert out["parsing"] is False and out["message"] == messages.pages_without_text()
+
+
+def test_parsing_now_wording():
+    assert messages.parsing_now("Gray's", 1040, 1052) == (
+        "I'm reading pages 1040–1052 of Gray's now. Ask me again in a minute or two.")
+    assert messages.parsing_now("Gray's", 7, 7) == "I'm reading page 7 of Gray's now. Ask me again in a minute or two."
+
+
+def test_missing_file_is_not_marked_failed(blank_lib):
+    lib, bid = blank_lib
+    import os
+    os.remove(lib.resolve_book(bid)["path"])
+    assert parse_chapter(lib, bid, 1, ocr=lambda p: "x") is False
+    assert _chapter(lib, bid, 1)["state"] == "mapped"
+
+
+def test_ocr_words_join_into_lines_in_reading_order():
+    from ankiplusmcp.library.parse import _join_lines
+    words = [{"text": "wall", "left": 60, "top": 52, "line_id": (1, 1, 2)},
+             {"text": "The", "left": 10, "top": 10, "line_id": (1, 1, 1)},
+             {"text": "pharyngeal", "left": 10, "top": 50, "line_id": (1, 1, 2)},
+             {"text": "pharynx", "left": 50, "top": 11, "line_id": (1, 1, 1)}]
+    assert _join_lines(words) == "The pharynx\npharyngeal wall"

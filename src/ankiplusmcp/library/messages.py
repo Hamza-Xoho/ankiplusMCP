@@ -53,7 +53,12 @@ def setup_needed() -> str:
 
 
 def parsing_now(title: str, first: int, last: int) -> str:
-    return f"I'm reading pages {first}–{last} of {title} now. This takes a few minutes."
+    pages = f"page {first}" if first == last else f"pages {first}–{last}"
+    return f"I'm reading {pages} of {title} now. Ask me again in a minute or two."
+
+
+def chapter_failed() -> str:
+    return "I couldn't read this chapter's pages. I'll leave it as it is for now."
 
 
 def pages_without_text() -> str:

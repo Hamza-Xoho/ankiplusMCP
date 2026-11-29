@@ -13,6 +13,7 @@ from ..store import DomainError
 from . import messages
 from .catalog import Catalog, is_placeholder
 from .index import Index
+from .parse import _parse, default_ocr, queue
 from .pdfmap import build_headings, captions, chapters, page_map, pdf_page_for, printed_page
 from .textclean import page_text, strip_page_number_lines
 
@@ -75,7 +76,7 @@ def _next(offset: int, limit: int, total: int):
 
 
 class Library:
-    def __init__(self, root: Path, folders: list[Path], settings_path: Path, open_doc=None):
+    def __init__(self, root: Path, folders: list[Path], settings_path: Path, open_doc=None, ocr=None):
         self.root = Path(root)
         self.folders = [Path(f).expanduser().resolve() for f in folders]
         self.settings_path = Path(settings_path)
@@ -90,6 +91,10 @@ class Library:
         self._unreachable: list[str] = []
         self._fetching: list[str] = []
         self._maps: dict[str, tuple[int, dict]] = {}
+        self.ocr = ocr or default_ocr
+        self._ondemand_lock = threading.Lock()
+        self._ondemand: threading.Thread | None = None
+        self._ondemand_again = False
 
     # -- state -------------------------------------------------------------
     @property
@@ -244,6 +249,52 @@ class Library:
         data = json.loads(path.read_text("utf-8"))
         self._maps[book] = (stamp, data)
         return data
+
+    # -- tier 2: chapter parsing ---------------------------------------------------
+    def want(self, book_id: str, chapters: list[int]) -> None:
+        """Put chapters at the front of the parse queue (kept in library.json, so the helper sees them)."""
+        with self.catalog.update() as state:
+            wanted = state.setdefault("wanted", [])
+            for n in chapters:
+                if [book_id, int(n)] not in wanted:
+                    wanted.append([book_id, int(n)])
+
+    def parse_next(self, cancel=lambda: False, only_wanted: bool = False):
+        """Parse the first chapter in queue order that no one else is parsing; None when nothing is left."""
+        state = self.catalog.load()
+        wanted = [tuple(w) for w in state.get("wanted", [])]
+        items = queue(state, self._settings(), wanted)
+        if only_wanted:
+            items = [i for i in items if i in set(wanted)]
+        for book_id, n in items:
+            if cancel():
+                return None
+            outcome = _parse(self, book_id, n, self.ocr, cancel)
+            if outcome in ("locked", "already", "gone"):
+                continue  # someone else has it, or it changed: try the next one
+            return book_id, n
+        return None
+
+    def _start_ondemand(self) -> None:
+        with self._ondemand_lock:
+            if self._ondemand is not None and self._ondemand.is_alive():
+                self._ondemand_again = True  # the running thread looks at the wanted list once more
+                return
+            self._ondemand_again = False
+            self._ondemand = threading.Thread(target=self._run_ondemand, daemon=True, name="library-ondemand")
+            self._ondemand.start()
+
+    def _run_ondemand(self) -> None:
+        while True:
+            try:
+                while self.parse_next(only_wanted=True) is not None:
+                    pass
+            except Exception:
+                log.exception("on-demand parse failed")
+            with self._ondemand_lock:
+                if not self._ondemand_again:
+                    return
+                self._ondemand_again = False
 
     # -- status ----------------------------------------------------------------
     def refreshing(self) -> bool:
@@ -436,5 +487,17 @@ class Library:
                "text": full[offset:offset + limit], "total_chars": len(full),
                "next_offset": _next(offset, limit, len(full)), "missing_pages": missing, "parsing": False}
         if missing:
-            out["message"] = messages.pages_without_text()
+            todo = sorted({c["n"] for c in rec["chapters"] for p in missing
+                           if c["pdf_start"] <= p <= c["pdf_end"] and c["state"] == "mapped"})
+            if todo:
+                self.want(rec["id"], todo)
+                self._start_ondemand()
+                a, b = min(missing), max(missing)
+                pa, pb = printed_page(pmap, a), printed_page(pmap, b)
+                if pa is not None and pb is not None:
+                    a, b = pa, pb
+                out["parsing"] = True
+                out["message"] = messages.parsing_now(rec["title"], a, b)
+            else:
+                out["message"] = messages.pages_without_text()
         return out
