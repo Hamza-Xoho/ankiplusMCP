@@ -28,4 +28,5 @@ class Service(Sources, Artifacts, Cards, Review, Payloads):
         if books: self.library.refresh(wait=0)  # map in the background from the start; never blocks
 
     def close(self):
+        self.library.stop_background()
         self.jobs.close()

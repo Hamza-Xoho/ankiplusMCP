@@ -134,3 +134,12 @@ def getting_ready(done: int, total: int) -> str:
 
 def still_fetching(title: str) -> str:
     return f"Google Drive is still fetching {title}. I'll try again shortly."
+
+
+def overnight_ready() -> str:
+    return ("I've set up overnight reading. If your Mac asks whether AnkiPlus can access files in Google Drive "
+            "or a folder, click Allow. You may also see a notice that a background item was added; that's this.")
+
+
+def overnight_fallback() -> str:
+    return "I couldn't set up overnight reading on this Mac, so I'll read your books while Claude is open instead."

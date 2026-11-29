@@ -113,6 +113,10 @@ class API:
         self.s.library.refresh()
         return self.s.get_book_figure(workspace,figure,zoom)
 
+    def start_overnight_reading(self) -> dict:
+        """Set up overnight reading of the textbooks (a macOS background helper that reads on the charger at night), and start a short first pass now so the student can click Allow on any Mac access prompt. Off macOS or when it cannot be set up, books are read while Claude is open instead. Pass the message on as written."""
+        return self.s.library.start_overnight_reading()
+
     def get_guidance(self, topic: GuidanceTopic='overview') -> dict:
         """Read card-making guidance. 'companion' is the full AnkiPlus companion skill (read it first for card work if no ankiplusmcp skill is loaded); its references are the other companion topics. No prescribed tool sequence."""
         from cards.review.packets import TEMPLATES

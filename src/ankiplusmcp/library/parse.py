@@ -70,7 +70,7 @@ def parse_chapter(library, book_id: str, n: int, ocr: Callable = default_ocr,
 
 
 def _parse(library, book_id: str, n: int, ocr, cancel) -> str:
-    """'parsed', 'already', 'locked', 'cancelled', 'failed' or 'gone'."""
+    """'parsed', 'already', 'locked', 'cancelled', 'failed', 'denied' or 'gone'."""
     folder = library.root / "books" / book_id
     if not folder.is_dir():
         return "gone"
@@ -89,6 +89,10 @@ def _parse(library, book_id: str, n: int, ocr, cancel) -> str:
         sha = rec["sha256"]
         try:
             outcome = _work(library, key, rec, ch, ocr, cancel)
+        except PermissionError:  # macOS privacy (TCC) refused the read: the student must allow access
+            log.warning("access denied reading book %s", book_id)
+            library._set(key, sha, status="access_denied")
+            return "denied"
         except Exception:
             log.warning("could not parse chapter %s of book %s", n, book_id, exc_info=True)
             _mark(library, key, sha, n, state="failed", reason=messages.chapter_failed())
@@ -102,6 +106,8 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
     import pymupdf
     try:
         st = os.stat(rec["path"])
+    except PermissionError:
+        raise
     except OSError:
         return "gone"  # moved or removed: the next refresh records that
     if is_placeholder(st):  # Drive took it back offline: never open it
@@ -123,6 +129,9 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
                 spent["layer"][1] += 1
                 continue
             if doc is None:
+                if library._open is None:
+                    with open(rec["path"], "rb"):  # a privacy refusal surfaces here as PermissionError
+                        pass
                 doc = (library._open or pymupdf.open)(rec["path"])
             text = strip_page_number_lines((ocr(doc[p - 1]) or "").strip())
             rows.append((p, "ocr", text))

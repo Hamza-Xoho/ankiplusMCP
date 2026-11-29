@@ -99,6 +99,8 @@ class Library:
         self._ondemand_lock = threading.Lock()
         self._ondemand: threading.Thread | None = None
         self._ondemand_again = False
+        self._background: threading.Thread | None = None
+        self._bg_stop = threading.Event()
 
     # -- state -------------------------------------------------------------
     @property
@@ -274,8 +276,8 @@ class Library:
             if cancel():
                 return None
             outcome = _parse(self, book_id, n, self.ocr, cancel)
-            if outcome in ("locked", "already", "gone"):
-                continue  # someone else has it, or it changed: try the next one
+            if outcome in ("locked", "already", "gone", "denied"):
+                continue  # someone else has it, it changed, or access was refused: try the next one
             return book_id, n
         return None
 
@@ -299,6 +301,61 @@ class Library:
                 if not self._ondemand_again:
                     return
                 self._ondemand_again = False
+
+    # -- in-server fallback and the overnight helper --------------------------------
+    def start_background(self, cancel=lambda: False, pause: float = 1.0, idle: float = 60.0) -> threading.Thread:
+        """Parse the queue in a low-priority daemon thread while the server runs (no helper installed).
+
+        One chapter, then a `pause`; when the queue is empty, look again every `idle` seconds (books
+        mapped later). Stops on `cancel()` or stop_background(). One thread at a time.
+        """
+        with self._ondemand_lock:
+            if self._background is not None and self._background.is_alive():
+                return self._background
+            self._bg_stop.clear()
+            stop = lambda: self._bg_stop.is_set() or cancel()
+            self._background = threading.Thread(target=self._run_background, args=(stop, pause, idle),
+                                                daemon=True, name="library-background")
+            self._background.start()
+            return self._background
+
+    def stop_background(self) -> None:
+        self._bg_stop.set()
+
+    def _run_background(self, stop, pause: float, idle: float) -> None:
+        errors = 0
+        while not stop():
+            if self.refreshing():  # wait for the mapping to settle before reading chapters
+                self._bg_stop.wait(min(idle, 1.0))
+                continue
+            try:
+                got = self.parse_next(stop)
+                errors = 0
+            except Exception:
+                errors += 1
+                log.exception("background parse failed")
+                got = None
+                if errors >= 3:
+                    errors = 0
+                    self._bg_stop.wait(idle)
+                    continue
+            if stop():
+                return
+            self._bg_stop.wait(pause if got is not None else idle)
+
+    def start_overnight_reading(self, home=None, python: str | None = None, platform: str | None = None,
+                                run=None) -> dict:
+        """Install the macOS helper and start a first pass now; otherwise fall back to reading in the server."""
+        import subprocess
+        import sys
+        from . import helper
+        out = helper.install(self.root, home or Path.home(), python=python or sys.executable,
+                             platform=platform or sys.platform, run=run or subprocess.run)
+        if out["installed"]:
+            helper.request_first_pass(self.root, run=run or subprocess.run)
+            return {"installed": True, "message": messages.overnight_ready()}
+        self.start_background()
+        return {"installed": False, "message": messages.overnight_fallback()}
 
     # -- status ----------------------------------------------------------------
     def refreshing(self) -> bool:
