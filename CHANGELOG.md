@@ -4,6 +4,13 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## 0.3.13 (2026-11-29)
+
+Merged:
+
+- save_cards: accept expected_revision "latest" (#18)
+- Skill: keep context cost down when inspecting cards and closing a build (#19)
+
 ## 0.3.12 (2026-11-29)
 
 Merged:
