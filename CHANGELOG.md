@@ -4,6 +4,13 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- Claude is pointed at the companion guidance even in setups that drop MCP
+  server instructions (for example a cloud session using a linked computer):
+  `capabilities`, `create_workspace`, `get_workspace` and `list_workspaces`
+  now return a one-line `guidance` hint, and their descriptions say the same.
+
 ## 0.3.2 (2026-11-29)
 
 - **Updates are automatic.** Installs made with `init` check for a new

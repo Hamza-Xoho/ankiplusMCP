@@ -46,7 +46,7 @@ class API:
     def __init__(self, service): self.s=service
 
     def capabilities(self) -> dict:
-        """Inspect supported helpers, installed prerequisites and the separate Anki MCP dependency. For card work without the ankiplusmcp skill loaded, read get_guidance topic "companion" first."""
+        """Inspect supported helpers, installed prerequisites and the separate Anki MCP dependency. If the ankiplusmcp companion skill is not loaded, read get_guidance topic "companion" before card work."""
         dependencies={}
         for name in ('mcp','PyMuPDF','pillow','playwright'):
             try: dependencies[name]=importlib.metadata.version(name)
@@ -77,13 +77,13 @@ class API:
     def create_workspace(self, mode: Literal['lecture','cards']='cards', source_path: str | None=None,
                          text: Annotated[str,Field(max_length=1000000)] | None=None,
                          cards: Annotated[list[Card],Field(max_length=500)] | None=None) -> dict:
-        """Create an isolated workspace from a local source, pasted text, or existing cards supplied by Anki MCP. Returns its explicit ID. If the ankiplusmcp skill is not loaded, read get_guidance topic "companion" before drafting."""
+        """Create an isolated workspace from a local source, pasted text, or existing cards supplied by Anki MCP. Returns its explicit ID. If the ankiplusmcp companion skill is not loaded, read get_guidance topic "companion" before card work."""
         w=self.s.store.create(mode,source_path,text)
         if cards: self.s.save_cards(w['id'],[c.model_dump() for c in cards],0)
         return self.get_workspace(w['id'])
 
     def list_workspaces(self, offset: Offset=0, limit: Limit=20) -> dict:
-        """List resumable workspaces; no global active-workspace pointer is used. If the ankiplusmcp skill is not loaded, read get_guidance topic "companion" before resuming card work."""
+        """List resumable workspaces; no global active-workspace pointer is used. If the ankiplusmcp companion skill is not loaded, read get_guidance topic "companion" before card work."""
         return {**self.s.store.list(offset,limit),'guidance':GUIDANCE_HINT}
 
     def get_workspace(self, workspace: Workspace) -> dict:
