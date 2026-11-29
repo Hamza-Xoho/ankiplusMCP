@@ -30,3 +30,22 @@ def test_packaged_copy_matches_the_skill():
     spec = importlib.util.spec_from_file_location('cv', ROOT/'scripts/check_versions.py')
     cv = importlib.util.module_from_spec(spec); spec.loader.exec_module(cv)
     assert cv.companion_drift(ROOT) == []
+
+
+def test_entry_point_results_carry_the_companion_pointer(tmp_path):
+    """Bridged hosts drop server instructions, so the pointer must ride in tool results too."""
+    from ankiplusmcp.server import GUIDANCE_HINT
+    assert 'get_guidance' in GUIDANCE_HINT and '"companion"' in GUIDANCE_HINT
+    s = Service(tmp_path/'work', [tmp_path])
+    try:
+        api = API(s)
+        w = api.create_workspace(text='Slide 1\nThe pharynx has three parts.')
+        for result in (api.capabilities(), w, api.get_workspace(w['id']), api.list_workspaces()):
+            assert result['guidance'] == GUIDANCE_HINT
+    finally:
+        s.close()
+
+
+def test_entry_point_descriptions_carry_the_companion_pointer():
+    for name in ('capabilities', 'create_workspace', 'list_workspaces'):
+        assert 'get_guidance' in getattr(API, name).__doc__ and 'companion' in getattr(API, name).__doc__
