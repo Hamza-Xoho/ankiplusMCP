@@ -83,6 +83,29 @@ More examples: the [README](../README.md#study-with-it) and the
   `npx -y github:Hamza-Xoho/ankiplusMCP#semver:x setup` once to download a
   private Chromium (needs Node.js and uv).
 
+### Use your textbooks
+
+AnkiPlus can also read your textbook PDFs, to explain cards better or to make
+cards straight from a book section ("card the pharynx section from Gray's").
+It only reads them and never changes or uploads them.
+
+1. **Choose your Books folder.** In Claude Desktop, open **Settings →
+   Extensions → AnkiPlus** and pick the folder with your textbooks in the
+   **Books folder** field. In Claude Code, run your `init` command again with
+   `--books ~/Textbooks` added (your own folder), then restart Claude Code.
+2. **Say "set up my textbooks"** in a new chat. Claude asks a few quick
+   questions, such as whether you study from slides, books or both.
+3. **Click Allow.** Claude starts reading your books while you're there. If your
+   Mac asks whether AnkiPlus may read the folder, click **Allow**. A "Background
+   item added" notice is normal: that's the small helper that keeps reading.
+4. **Leave your laptop charging tonight.** You can use your books straight
+   away; on a Mac, AnkiPlus reads them fully overnight while the laptop is on
+   the charger. Claude tells you how far it has got.
+
+If your books are in **Google Drive**, they need to be on your Mac, not only in
+the cloud. In Finder, right-click the Books folder and choose **Make available
+offline**. Claude tells you if a book is still waiting to download.
+
 ## 6. Updating
 
 - **Claude Code:** nothing to do. AnkiPlus checks for a new version about

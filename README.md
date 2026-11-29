@@ -333,13 +333,14 @@ For the full walk-through, see the [worked study workflow](docs/study-workflow.m
 <!-- TOOLS -->
 ## Tools
 
-AnkiPlus gives Claude 33 tools. You never call them yourself, but here's what
+AnkiPlus gives Claude 41 tools. You never call them yourself, but here's what
 Claude is working with:
 
 | Group | Tools |
 | --- | --- |
 | Setup and workspaces | `capabilities`, `get_guidance`, `create_workspace`, `list_workspaces`, `get_workspace` |
 | Lecture text and figures | `extract_source`, `read_source`, `search_source`, `get_page_image`, `list_figures`, `get_figure`, `export_figures` |
+| Textbook library | `library_status`, `save_library_settings`, `start_overnight_reading`, `library_map`, `search_library`, `read_section`, `list_book_figures`, `get_book_figure` |
 | Images and occlusions | `import_image`, `ocr_image`, `build_occlusion` |
 | Cards and targets | `resolve_target`, `save_cards`, `get_cards`, `save_omissions`, `check_cards`, `render_cards` |
 | Optional review | `prepare_review`, `submit_review`, `apply_changes` |

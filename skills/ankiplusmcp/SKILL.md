@@ -43,6 +43,10 @@ lenses, not modes.
   [reviewing cards](references/reviewing-existing-cards.md).
 - **Diagrams.** Identifying structures on an image calls for image occlusion; read
   [diagrams](references/diagram-cards.md).
+- **Textbooks.** When the student has a textbook library, a book can improve the
+  backs of slide-based cards or be the source itself ("card the pharynx section
+  from Gray's"). Setup, reading and conflicts between slides and a book are in
+  [textbook library](references/textbook-library.md).
 
 If a request doesn't fit any of these, say what you take it to mean and go ahead
 on that reading.

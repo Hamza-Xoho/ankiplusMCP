@@ -49,3 +49,14 @@ def test_entry_point_results_carry_the_companion_pointer(tmp_path):
 def test_entry_point_descriptions_carry_the_companion_pointer():
     for name in ('capabilities', 'create_workspace', 'list_workspaces'):
         assert 'get_guidance' in getattr(API, name).__doc__ and 'companion' in getattr(API, name).__doc__
+
+
+def test_textbook_library_guidance_is_served(tmp_path):
+    s = Service(tmp_path/'work', [tmp_path])
+    try:
+        api = API(s)
+        assert 'textbook-library' in api.capabilities()['guidance_topics']
+        text = api.get_guidance('textbook-library')['text']
+        assert 'conflict_rule' in text and 'read_section' in text
+    finally:
+        s.close()

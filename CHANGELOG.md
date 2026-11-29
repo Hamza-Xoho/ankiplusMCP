@@ -4,6 +4,15 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- **Textbook library.** Choose a Books folder and AnkiPlus maps your textbook
+  PDFs right away, reads them fully overnight on a charging Mac, and lets Claude
+  search them, read a section and use their figures. Cards built from slides
+  get better backs with book page citations, or a book section can be the
+  source itself, with a plan shown first. See
+  [Use your textbooks](docs/students.md#use-your-textbooks).
+
 ## 0.3.8 (2026-11-29)
 
 - Rerunning `init` upgrades a companion skill that any earlier release
