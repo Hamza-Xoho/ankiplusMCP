@@ -32,7 +32,8 @@ lenses, not modes.
   Read [selection](references/existing-card-selection.md) before matching existing
   cards and [card quality](references/card-quality.md) before authoring.
 - **Select existing cards.** "What do I already have for L12?", "unsuspend the
-  AnKing cards for this". See [selection](references/existing-card-selection.md).
+  AnKing cards for this". Related cards beyond the lecture are suggested for the
+  user to pick, not unsuspended. See [selection](references/existing-card-selection.md).
 - **Review and improve existing cards.** Fact-check fronts, enrich thin Extras,
   fix ambiguity or leakage, tidy formatting. See
   [reviewing cards](references/reviewing-existing-cards.md).
