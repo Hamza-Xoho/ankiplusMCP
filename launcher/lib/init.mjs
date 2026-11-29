@@ -10,12 +10,12 @@ import { deleteAt, getAt, readStrictJson, sameValue, setAt, timestamp, writeWith
 import { HOSTS, SERVER } from './hosts.mjs';
 import { run } from './serve.mjs';
 import { npxRef, VERSION } from './spec.mjs';
-import { dataDir, installedRuntime, installRuntime, runtimeBin, runtimeDir } from './runtime.mjs';
+import { dataDir, installedRuntime, installRuntime, pruneRuntimes, runtimeBin, runtimeDir } from './runtime.mjs';
 import { findUv, MISSING_UV } from './uv.mjs';
 
 const SKILL_SOURCE = fileURLToPath(new URL('../../skills/ankiplusmcp', import.meta.url));
 const VALUE_FLAGS = new Set(['--host', '--scope', '--workspace-root', '--profile']);
-const INIT_SWITCHES = new Set(['--yes', '--dry-run', '--force', '--print', '--json', '--no-warmup']);
+const INIT_SWITCHES = new Set(['--yes', '--dry-run', '--force', '--print', '--json', '--no-warmup', '--pin']);
 const UNINSTALL_SWITCHES = new Set(['--yes', '--dry-run', '--json']);
 
 class UsageError extends Error {}
@@ -58,6 +58,20 @@ function serverEntry(flags, io) {
 /** --print gives a portable entry for hosts init does not know; it needs npx on the host's PATH. */
 function portableEntry(flags, io) {
   return { command: 'npx', args: ['-y', npxRef(io.env), 'serve', ...serverFlags(flags, io)] };
+}
+
+/**
+ * What the server needs to update this install by itself: rerun init at the new
+ * release with the same flags. npx sits beside the node that runs us; without it
+ * the install only gets a notice. --pin turns self-updates off.
+ */
+function launcherRecord(host, scope, flags, io) {
+  const npx = io.execPath ? join(dirname(io.execPath), io.platform === 'win32' ? 'npx.cmd' : 'npx') : null;
+  return {
+    npx: npx && existsSync(npx) ? npx : null,
+    uv: findUv(io.env, io.homedir),
+    args: ['--host', host, '--scope', scope, ...serverFlags(flags, io)],
+  };
 }
 
 function isDirectory(path) {
@@ -266,6 +280,7 @@ export async function initMain(argv, io) {
   }
   if (flags['dry-run']) { say('\nDry run: nothing was changed.\n'); return finish(0); }
 
+  const installMeta = { host, scope, cwd: scope === 'project' ? io.cwd : null, version: VERSION, autoUpdate: !flags.pin, launcher: launcherRecord(host, scope, flags, io) };
   const pending = changes.map((change, i) => [change, verdicts[i], i]).filter(([, verdict]) => verdict.status === 'planned');
   if (pending.length > 0) {
     if (!(await confirmed('Make these changes?', flags, io))) { say('Nothing was changed.\n'); return finish(1); }
@@ -282,13 +297,19 @@ export async function initMain(argv, io) {
       io.err(`ankiplusmcp init: ${error.message}\n`);
       return finish(2);
     } finally {
-      manifest.installs = [...manifest.installs.filter((entry) => !sameInstall(entry)), { host, scope, cwd: scope === 'project' ? io.cwd : null, version: VERSION, changes: records }];
+      manifest.installs = [...manifest.installs.filter((entry) => !sameInstall(entry)), { ...installMeta, changes: records }];
       writeManifest(io, manifest);
     }
+    pruneRuntimes(io, manifest.installs.flatMap((entry) => entry.changes.filter((done) => done.kind === 'runtime').map((done) => done.dir)));
     say('Done. Restart the host so it picks up the new server.\n');
   } else {
+    const entry = manifest.installs.find(sameInstall);
+    if (entry) { Object.assign(entry, installMeta); writeManifest(io, manifest); }
     say('Already set up; nothing to change.\n');
   }
+  if (flags.pin) say(`Pinned to ${VERSION}: it will not update itself.\n`);
+  else if (installMeta.launcher.npx) say('It updates itself when a new version is released.\n');
+  else say('npx was not found next to node, so it will not update itself; run this command again to update.\n');
   return finish(0, flags['no-warmup'] ? null : await warmUp(io, flags.json));
 }
 

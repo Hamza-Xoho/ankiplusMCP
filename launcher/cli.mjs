@@ -16,6 +16,7 @@ const USAGE = `ankiplusmcp ${VERSION}
                                     --host claude-code|claude-desktop|codex|opencode|hermes
                                     --scope user|project  --source-root DIR  --workspace-root DIR
                                     --profile NAME  --dry-run  --yes  --force  --print  --json
+                                    --pin (stay on this version; otherwise it updates itself)
   npx ankiplusmcp uninstall         Remove what init added.
   npx ankiplusmcp doctor [--json]   Check Node, uv, OCR and Chromium.
   npx ankiplusmcp setup [--yes]     Install Chromium for card previews.
@@ -76,6 +77,7 @@ function io() {
     homedir: homedir(),
     cwd: process.cwd(),
     platform: process.platform,
+    execPath: process.execPath,
     isTTY: Boolean(process.stdin.isTTY),
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),

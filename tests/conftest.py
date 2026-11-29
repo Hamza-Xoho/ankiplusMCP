@@ -15,6 +15,12 @@ def private_fixture():
 
 
 @pytest.fixture(autouse=True)
+def _no_update_checks(monkeypatch):
+    """Servers started by tests must not ask GitHub for releases or update themselves."""
+    monkeypatch.setenv('ANKIPLUSMCP_UPDATES', 'off')
+
+
+@pytest.fixture(autouse=True)
 def _ocr_backend(request, monkeypatch):
     """Most OCR expectations were measured on Tesseract, so tests pin it unless they opt in with
     @pytest.mark.ocria (which leaves the default engine choice in place)."""

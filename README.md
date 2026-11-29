@@ -63,7 +63,7 @@ minutes and needs no coding. In short:
    [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, run
 
    ```sh
-   npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 init --host claude-code --source-root ~/Lectures
+   npx -y github:Hamza-Xoho/ankiplusMCP#semver:x init --host claude-code --source-root ~/Lectures
    ```
 
    `init` shows its changes first, installs a private copy of the server, and
@@ -86,7 +86,7 @@ applies to material you share with it.
 
 OCR on diagram labels works out of the box (OCRia-nano-1, a ~72 MB model downloaded
 on first use; [details](docs/setup.md)); previews use Google Chrome or a Chromium that `npx … setup` downloads. Check
-what is missing with `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor`.
+what is missing with `npx -y github:Hamza-Xoho/ankiplusMCP#semver:x doctor`.
 
 ## Study with it
 

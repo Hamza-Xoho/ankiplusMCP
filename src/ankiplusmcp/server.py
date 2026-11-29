@@ -15,7 +15,7 @@ from cards.common.errors import CardsError
 from .models import Card, Region, Finding, ExternalResult
 from .store import DomainError
 from .service import Service
-from . import settings, doctor
+from . import settings, doctor, updates
 
 Workspace = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,80}$')]
 Offset = Annotated[int, Field(ge=0)]
@@ -55,6 +55,7 @@ class API:
                 'source_roots':[str(p) for p in (self.s.store.source_roots or ())],
                 'source_roots_origin':self.s.store.source_roots_origin,
                 'profile':{'name':self.s.profile.name,'note_type':self.s.profile.note_type,'tag_root':self.s.profile.tag_root},
+                'updates':updates.status(),
                 'long_operations':'extract_source, ocr_image and render_cards return jobs; use get_job.',
                 'missing_dependency_remedy':doctor.FIXES}
 
@@ -239,8 +240,8 @@ INSTRUCTIONS=('Mechanical helpers for making and improving Anki cards from lectu
               'write and review cards. Choose tools according to the user request; there is no mandatory pipeline.')
 
 
-def create_server(service):
-    server=FastMCP('ankiplusmcp', instructions=INSTRUCTIONS)
+def create_server(service, update_notice=None):
+    server=FastMCP('ankiplusmcp', instructions=INSTRUCTIONS+(' '+update_notice if update_notice else ''))
     server._mcp_server.version=importlib.metadata.version('ankiplusmcp')
     read_only={'capabilities','get_guidance','list_workspaces','get_workspace','read_source','search_source','list_figures','get_figure','resolve_target','get_cards','check_cards','prepare_review','get_report','list_artifacts','read_artifact','get_image','get_job'}
     for name,method in inspect.getmembers(API(service),predicate=inspect.ismethod):

@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { repoRoot, runCli, tempDir } from './helpers.mjs';
 import { HOSTS } from '../lib/hosts.mjs';
-import { runtimeBin, runtimeDir } from '../lib/runtime.mjs';
+import { dataDir, pruneRuntimes, runtimeBin, runtimeDir } from '../lib/runtime.mjs';
 
-const REF = 'github:Hamza-Xoho/ankiplusMCP#v0.3.1';
+const { version: VERSION } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+const REF = `github:Hamza-Xoho/ankiplusMCP#v${VERSION}`;
 /** The runtime init installs for a test home (the helpers set ANKIPLUSMCP_PY_SPEC=SPEC). */
 const runtimeIn = (home) => runtimeDir({ env: { ANKIPLUSMCP_PY_SPEC: 'SPEC' }, homedir: home, platform: process.platform });
 const binIn = (home) => runtimeBin(runtimeIn(home), process.platform);
@@ -228,4 +229,43 @@ test('hermes is a manual step with a YAML snippet', () => {
   const r = runCli(['init', '--host', 'hermes', '--yes', '--no-warmup', '--json'], {}, { home, cwd: home });
   assert.equal(r.status, 3);
   assert.match(JSON.parse(r.stdout).manual, /mcp_servers:\n  ankiplusmcp:\n    command: ".*\/bin\/ankiplusmcp"/);
+});
+
+const manifestIn = (home) => read(join(dataDir({ env: {}, homedir: home, platform: process.platform }), 'install-manifest.json'));
+
+test('init records how to update itself: the same flags, npx beside node, and uv', () => {
+  const p = project(OTHER);
+  const lectures = join(tempDir(), 'My Drive'); mkdirSync(lectures);
+  const r = init(p, ['--yes', '--source-root', lectures]);
+  assert.equal(r.status, 0, r.stderr);
+  const [entry] = manifestIn(p.home).installs;
+  assert.equal(entry.autoUpdate, true);
+  assert.deepEqual(entry.launcher.args, ['--host', 'claude-code', '--scope', 'project', '--source-root', lectures]);
+  assert.equal(entry.launcher.uv, join(repoRoot, 'launcher', 'test', 'fixtures', 'fake-uv'));
+  const npx = join(dirname(process.execPath), process.platform === 'win32' ? 'npx.cmd' : 'npx');
+  assert.equal(entry.launcher.npx, existsSync(npx) ? npx : null);
+  if (entry.launcher.npx) assert.match(r.stdout, /updates itself/);
+});
+
+test('--pin turns self-updates off, also on a rerun that changes nothing else', () => {
+  const p = project(OTHER);
+  assert.equal(init(p, ['--yes']).status, 0);
+  assert.equal(manifestIn(p.home).installs[0].autoUpdate, true);
+  const r = init(p, ['--yes', '--pin']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /nothing to change/);
+  assert.match(r.stdout, /Pinned to/);
+  assert.equal(manifestIn(p.home).installs[0].autoUpdate, false);
+  init(p, ['--yes']);
+  assert.equal(manifestIn(p.home).installs[0].autoUpdate, true);
+});
+
+test('pruning keeps runtimes in use and the newest two releases, and never development ones', () => {
+  const home = tempDir();
+  const io = { env: {}, homedir: home, platform: process.platform };
+  const root = join(dataDir(io), 'runtime');
+  for (const name of ['0.3.1', '0.3.2', '0.3.10', '0.2.0', 'dev-abc']) mkdirSync(join(root, name), { recursive: true });
+  const removed = pruneRuntimes(io, [join(root, '0.2.0')]);
+  assert.deepEqual(removed, [join(root, '0.3.1')]);
+  assert.deepEqual(readdirSync(root).sort(), ['0.2.0', '0.3.10', '0.3.2', 'dev-abc']);
 });
