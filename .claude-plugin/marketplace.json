@@ -1,0 +1,24 @@
+{
+  "name": "ankiplusmcp",
+  "owner": {
+    "name": "Hamza-Xoho",
+    "url": "https://github.com/Hamza-Xoho"
+  },
+  "metadata": {
+    "description": "AnkiPlus: lecture PDFs to Anki cards you can preview and check first."
+  },
+  "plugins": [
+    {
+      "name": "ankiplusmcp",
+      "source": "./",
+      "description": "For Claude Code: the AnkiPlus server and companion skill in one install.",
+      "category": "education"
+    },
+    {
+      "name": "ankiplusmcp-skill",
+      "source": "./plugins/ankiplusmcp-skill",
+      "description": "For Claude Desktop and claude.ai: the companion skill, kept up to date. Pair it with the AnkiPlus .mcpb extension.",
+      "category": "education"
+    }
+  ]
+}

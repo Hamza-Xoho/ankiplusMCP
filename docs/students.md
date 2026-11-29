@@ -33,25 +33,39 @@ reads the folders you choose.
 4. Quit Claude Desktop fully and open it again. The first start downloads
    components, so give it a few minutes before the tools appear.
 
-**Optional:** for the best results, also add the companion skill. Download
-**`ankiplusmcp-skill.zip`** from the same release and upload it in Claude's
-settings under **Skills**. Without it, Claude reads the same guidance from
-AnkiPlus itself when it needs it.
+5. Add the companion skill, which teaches Claude how to write good cards.
+   Open **Customize → Plugins**, choose **Add → Add marketplace**, type
+   `Hamza-Xoho/ankiplusMCP` and confirm. Then install **AnkiPlus skill** from
+   that marketplace and turn on **Sync automatically** so it stays up to date.
+   Pick **AnkiPlus skill**, not **ankiplusmcp**: the second one is the Claude
+   Code version and would add a second copy of the server.
+
+If you skip step 5, Claude still reads the same guidance from AnkiPlus when it
+needs it, just less reliably.
 
 ### Claude Code
 
-Install [Node.js](https://nodejs.org/) 18+ and
-[uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then
+run this in a terminal (Claude Code 2.1.275 or later):
 
 ```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#semver:x init --host claude-code --source-root ~/Lectures
+claude plugin install ankiplusmcp --marketplace Hamza-Xoho/ankiplusMCP --config lecture_folders=~/Lectures
 ```
 
-Replace `~/Lectures` with your lecture folder (repeat `--source-root` for more
-folders). If the path has spaces, put it in one pair of double quotes. `init`
-shows what it will change, installs a private copy of the server, registers it
-and installs the companion skill. Restart Claude Code. From then on it keeps
-itself up to date (see [Updating](#6-updating)).
+Replace `~/Lectures` with your lecture folder. For several folders, separate
+them with commas inside one pair of double quotes:
+`--config "lecture_folders=~/Lectures,~/My Drive/BMC"`. This one plugin brings
+both the AnkiPlus server and its companion skill. Restart Claude Code. The
+first start downloads components, so give it a few minutes; if `/mcp` lists
+AnkiPlus as failed, wait a minute and reconnect it there.
+
+To change folders later, run `/plugin configure ankiplusmcp@ankiplusmcp` in
+Claude Code. To get updates automatically, open `/plugin`, choose
+**Marketplaces**, select **ankiplusmcp** and turn on auto-update.
+
+Already installed AnkiPlus with the older `npx ... init` command? Remove it
+first with `npx -y github:Hamza-Xoho/ankiplusMCP#semver:x uninstall --host claude-code`,
+so Claude Code doesn't start two copies.
 
 ## 3. Connect Anki
 
@@ -91,8 +105,10 @@ It only reads them and never changes or uploads them.
 
 1. **Choose your Books folder.** In Claude Desktop, open **Settings →
    Extensions → AnkiPlus** and pick the folder with your textbooks in the
-   **Books folder** field. In Claude Code, run your `init` command again with
-   `--books ~/Textbooks` added (your own folder), then restart Claude Code.
+   **Books folder** field. In Claude Code, run
+   `/plugin configure ankiplusmcp@ankiplusmcp`, pick your textbooks folder under
+   **Books folder**, then run `/reload-plugins`. (Installed with `init`? Run
+   your `init` command again with `--books ~/Textbooks` added.)
 2. **Say "set up my textbooks"** in a new chat. Claude asks a few quick
    questions, such as whether you study from slides, books or both.
 3. **Click Allow.** Claude starts reading your books while you're there. If your
@@ -112,16 +128,22 @@ stops copying if your disk would drop below 10 GB free.
 
 ## 6. Updating
 
-- **Claude Code:** nothing to do. AnkiPlus checks for a new version about
-  twice a day, installs it in the background and switches to it the next time
-  you restart Claude Code. If an update ever fails, Claude tells you the one
-  command to run. To stay on one version instead, install with a version tag
-  and `--pin`, for example `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.2 init --pin ...`.
+- **Claude Code:** turn on auto-update once (`/plugin`, **Marketplaces**,
+  **ankiplusmcp**) and new versions arrive by themselves. Without it, Claude
+  tells you when one is out, and `/plugin marketplace update ankiplusmcp`
+  followed by `/reload-plugins` fetches it.
+- **Installs made with `npx ... init`** (other hosts, or older Claude Code
+  installs): nothing to do. AnkiPlus checks for a new version about twice a
+  day, installs it in the background and switches to it the next time you
+  restart. If an update ever fails, Claude tells you the one command to run.
+  To stay on one version instead, install with a version tag and `--pin`, for
+  example `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.2 init --pin ...`.
 - **Claude Desktop:** when a new version is out, Claude tells you once. Download
   the new `.mcpb` from the
   [latest release](https://github.com/Hamza-Xoho/ankiplusMCP/releases/latest)
   and install it the same way (Claude Desktop does not let extensions installed
-  from a file update themselves).
+  from a file update themselves). The companion skill updates with its
+  marketplace.
 
 To check for updates AnkiPlus asks GitHub for the latest release number. It
 sends only its own version number, nothing about you or your files. Set `ANKIPLUSMCP_UPDATES=off` in the
@@ -134,7 +156,7 @@ Your workspaces (drafts, previews, reports) are kept between versions.
 | What you see | What to do |
 | --- | --- |
 | No AnkiPlus tools in Claude | Quit Claude fully and reopen. On the first start, wait a few minutes for the download. |
-| "Source is outside configured readable roots" | The file is outside your lecture folders. Add its folder in the extension settings (Desktop) or rerun `init` with another `--source-root` (Claude Code). |
+| "Source is outside configured readable roots" | The file is outside your lecture folders. Add its folder in the extension settings (Desktop) or with `/plugin configure ankiplusmcp@ankiplusmcp` (Claude Code). |
 | A Google Drive file can't be read | It's online-only. In Finder, right-click it and choose **Make available offline**. |
 | Claude can't see your decks | See [If Claude can't reach Anki](connect-anki.md#if-claude-cant-reach-anki). |
 | Previews fail | Install Google Chrome, or see [Optional extras](#5-optional-extras). |

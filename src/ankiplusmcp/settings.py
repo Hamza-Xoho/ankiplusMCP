@@ -40,11 +40,38 @@ def default_workspace_root() -> Path:
     return platformdirs.user_data_path(APP) / 'workspaces'
 
 
+PLUGIN_INSTALL = 'plugin'
+
+
+def env_folders(value, env):
+    """Folder paths from one environment variable, separated by os.pathsep.
+
+    The Claude plugin passes a folder list from its settings joined with commas,
+    so a plugin install also splits on commas (keeping together pieces that
+    name an existing folder with a comma in its name) and expands ~."""
+    entries = [p for p in (value or '').split(os.pathsep) if p.strip()]
+    if env.get('ANKIPLUSMCP_INSTALL') != PLUGIN_INSTALL:
+        return entries
+    return [os.path.expanduser(p) for entry in entries for p in _comma_split(entry)]
+
+
+def _comma_split(text):
+    pieces, out, i = text.split(','), [], 0
+    while i < len(pieces):
+        j = next((j for j in range(len(pieces), i + 1, -1)
+                  if Path(os.path.expanduser(','.join(pieces[i:j]).strip())).is_dir()), i + 1)
+        part = ','.join(pieces[i:j]).strip()
+        if part:
+            out.append(part)
+        i = j
+    return out
+
+
 def configured_source_roots(flags, env):
     """Return (roots, origin) from --source-root flags or the environment, else None."""
     if flags:
         return [Path(p) for p in flags], 'flags'
-    entries = [p for p in env.get(SOURCE_ROOTS_ENV, '').split(os.pathsep) if p]
+    entries = [p for p in env_folders(env.get(SOURCE_ROOTS_ENV, ''), env) if not _HOST_PLACEHOLDER.match(p.strip())]
     if entries:
         return [Path(p) for p in entries], 'env'
     return None
@@ -142,7 +169,7 @@ def configured_books_folders(flags, env):
     when the optional Books folder field is left empty)."""
     def keep(p):
         return bool(p) and not _HOST_PLACEHOLDER.match(p.strip())
-    entries = [p for p in (flags or []) if keep(p)] or [p for p in env.get(BOOKS_ENV, '').split(os.pathsep) if keep(p)]
+    entries = [p for p in (flags or []) if keep(p)] or [p for p in env_folders(env.get(BOOKS_ENV, ''), env) if keep(p)]
     return [Path(p) for p in entries]
 
 

@@ -1,0 +1,69 @@
+{
+  "name": "ankiplusmcp",
+  "displayName": "AnkiPlus",
+  "version": "0.3.10",
+  "description": "Turn lecture PDFs into Anki cards you can preview and check first. The AnkiPlus MCP server and its companion skill in one install (needs uv).",
+  "author": {
+    "name": "Hamza-Xoho",
+    "url": "https://github.com/Hamza-Xoho"
+  },
+  "homepage": "https://github.com/Hamza-Xoho/ankiplusMCP",
+  "repository": "https://github.com/Hamza-Xoho/ankiplusMCP",
+  "license": "MIT",
+  "keywords": [
+    "anki",
+    "flashcards",
+    "spaced repetition",
+    "lectures",
+    "medical school",
+    "image occlusion"
+  ],
+  "userConfig": {
+    "lecture_folders": {
+      "type": "directory",
+      "title": "Lecture folders",
+      "description": "Folders holding your lecture PDFs, slides and notes. AnkiPlus reads only these and never changes them. Leave empty to use the folder Claude is working in.",
+      "multiple": true,
+      "default": []
+    },
+    "books_folders": {
+      "type": "directory",
+      "title": "Books folder",
+      "description": "Optional. The folder with your textbook PDFs. AnkiPlus reads them to explain cards and never changes them.",
+      "multiple": true,
+      "default": []
+    }
+  },
+  "mcpServers": {
+    "ankiplusmcp": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--project",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "--frozen",
+        "--no-editable",
+        "--quiet",
+        "--extra",
+        "all",
+        "ankiplusmcp",
+        "serve"
+      ],
+      "env": {
+        "UV_PROJECT_ENVIRONMENT": "${CLAUDE_PLUGIN_DATA}/venv",
+        "ANKIPLUSMCP_INSTALL": "plugin",
+        "ANKIPLUS_SOURCE_ROOTS": "${user_config.lecture_folders}",
+        "ANKIPLUS_BOOKS_FOLDERS": "${user_config.books_folders}"
+      }
+    }
+  },
+  "icon": "./mcpb/icon.png",
+  "network": {
+    "hosts": [
+      "github.com",
+      "api.github.com",
+      "pypi.org",
+      "files.pythonhosted.org"
+    ]
+  }
+}

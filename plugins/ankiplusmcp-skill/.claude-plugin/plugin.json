@@ -1,0 +1,22 @@
+{
+  "name": "ankiplusmcp-skill",
+  "displayName": "AnkiPlus skill",
+  "version": "0.3.10",
+  "description": "The AnkiPlus companion skill on its own, for Claude Desktop and claude.ai, where the AnkiPlus server comes from the .mcpb extension. Claude Code users install the ankiplusmcp plugin instead.",
+  "author": {
+    "name": "Hamza-Xoho",
+    "url": "https://github.com/Hamza-Xoho"
+  },
+  "homepage": "https://github.com/Hamza-Xoho/ankiplusMCP",
+  "repository": "https://github.com/Hamza-Xoho/ankiplusMCP",
+  "license": "MIT",
+  "keywords": [
+    "anki",
+    "flashcards",
+    "spaced repetition",
+    "lectures",
+    "medical school",
+    "image occlusion"
+  ],
+  "icon": "./icon.png"
+}

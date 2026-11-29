@@ -332,7 +332,7 @@ Students install from a GitHub Release, never from a branch:
 | Asset | Who it is for | Built by |
 | --- | --- | --- |
 | `ankiplusmcp-<v>.mcpb` | Claude Desktop: double-click install, folder picker, host-managed uv | `scripts/build_release_assets.py` from `mcpb/` |
-| `ankiplusmcp-skill.zip` | Hosts where `init` cannot place the skill (upload in Claude's settings) | same script |
+| `ankiplusmcp-skill.zip` | Fallback upload of the skill where the plugin marketplace isn't used | same script |
 | wheel and npm tarball | Reproducible installs and `ANKIPLUSMCP_PY_SPEC` | `python -m build`, `npm pack` |
 
 `init` installs a private virtual environment per version under the launcher's
@@ -340,9 +340,31 @@ data folder (`launcher/lib/runtime.mjs`) and registers its `ankiplusmcp`
 binary by absolute path, so hosts start it without Node, PATH or network.
 `npx … serve` still works for entries written by older versions.
 
+The repository is also a Claude plugin marketplace, read from the default
+branch at whatever commit a student's host fetches:
+
+- `.claude-plugin/marketplace.json` lists two plugins.
+- `.claude-plugin/plugin.json` makes the repository root the `ankiplusmcp`
+  plugin for Claude Code: the skill comes from the default `skills/` folder, and
+  the server runs as `uv run --project ${CLAUDE_PLUGIN_ROOT} --frozen
+  --no-editable --extra all ankiplusmcp serve` against the root `uv.lock`, with
+  its environment in `${CLAUDE_PLUGIN_DATA}/venv`. `ANKIPLUSMCP_INSTALL=plugin`
+  tells the server its host updates it (no self-update; update notices name
+  `/plugin marketplace update`) and that folder settings arrive comma-joined.
+- `plugins/ankiplusmcp-skill/` is the skill-only plugin for Claude Desktop,
+  claude.ai and Cowork, where chat can't run a local server and the `.mcpb`
+  supplies it.
+
+Hosts update a plugin only when its `version` changes, so
+`scripts/release.py bump` writes both `plugin.json` files and
+`scripts/check_versions.py` fails while they differ from `pyproject.toml`. Run
+`claude plugin validate .` and `claude plugin validate plugins/ankiplusmcp-skill`
+after changing either manifest.
+
 The companion skill has one source, `skills/ankiplusmcp/`. The server ships a
-copy in `src/ankiplusmcp/companion/` for `get_guidance` topic `companion`;
-run `python scripts/sync_companion.py` after editing the skill.
+copy in `src/ankiplusmcp/companion/` for `get_guidance` topic `companion`, and
+the skill-only plugin ships one in `plugins/ankiplusmcp-skill/skills/`; run
+`python scripts/sync_companion.py` after editing the skill.
 `scripts/check_versions.py` (run in CI) fails while the copy differs or while
 `package.json`, `pyproject.toml` and `mcpb/manifest.json` disagree.
 
