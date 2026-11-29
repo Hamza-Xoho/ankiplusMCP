@@ -5,8 +5,16 @@ in an image or locating a labelled feature. A relevant image may instead belong
 on a textual card's back. Clinical images and decorative figures do not
 necessarily need masks.
 
+If the user's collection already has image-occlusion notes for the course (check
+the tag list or existing notes), their labelled anatomy and histology figures are
+expected to get occlusion notes too, unless there is a reason not to; give that
+reason in the report.
+
 For a lecture, inspect the figure inventory once and choose figures by uncovered
-learning requirements. Prefer a representative view over repeated versions; do
+learning requirements. A finished extraction lists its occlusion candidates,
+ranked, with logos, title banners, text slides and repeated figures left out;
+start there, but the ranking only counts clean labels and does not judge teaching
+value. Prefer a representative view over repeated versions; do
 not select only the cleanest figure if another tests the needed structure.
 Record meaningful skipped figures with a short reason. Scope this to the user's
 requested material; a one-diagram task needs no lecture-wide figure survey.
