@@ -1,6 +1,6 @@
 {
   "name": "ankiplusmcp",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "description": "One-command launcher and installer for the AnkiPlus MCP server (Python, run through uv)",
   "type": "module",
   "bin": {
