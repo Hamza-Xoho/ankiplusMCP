@@ -161,9 +161,10 @@ class API:
         """Rasterize one source PDF page as an artifact. Fetch it with get_image to inspect it."""
         return self.s.get_page_image(workspace,page)
 
-    def list_figures(self, workspace: Workspace, offset: Offset=0, limit: Limit=20) -> dict:
-        """List extracted figure IDs, crop artifacts, OCR labels and slide provenance."""
-        return self.s.list_figures(workspace,offset,limit)
+    def list_figures(self, workspace: Workspace, offset: Offset=0, limit: Limit=20,
+                     detail: Literal['compact','full']='compact') -> dict:
+        """List extracted figures: ID, slide, crop artifact, distinct label texts and a quality verdict (compact, the default), or every OCR region with its bounding box (detail "full"). get_figure returns one figure's full record."""
+        return self.s.list_figures(workspace,offset,limit,detail)
 
     def get_figure(self, workspace: Workspace, figure_id: str) -> dict:
         """Resolve an exact figure ID from list_figures; use get_image on the returned artifact."""

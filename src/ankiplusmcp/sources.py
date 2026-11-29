@@ -12,6 +12,16 @@ from . import doctor
 from .library.catalog import is_placeholder
 from .library.pdfmap import printed_page
 
+
+def _compact_figure(figure):
+    """Listing record without OCR geometry: id, slide, crop artifact, distinct label texts and the quality verdict.
+    `ocr_labels` stays null while labels are pending, so pending and none-found remain distinguishable."""
+    labels = figure.get('ocr_labels')
+    texts = None if labels is None else list(dict.fromkeys(r['text'] for r in labels if isinstance(r, dict) and r.get('text')))
+    compact = {'fig_id':figure['fig_id'],'slide':figure['slide'],'artifact':figure['artifact'],'labels':texts}
+    if figure.get('quality'): compact['quality'] = figure['quality']
+    return compact
+
 class Sources:
     def engine(self, workspace):
         return self.store.get(workspace).get("source_engine", "engine")
@@ -153,9 +163,10 @@ class Sources:
         marker=self.pending_marker(workspace)
         return bool(marker) and self.store.path(workspace,marker['prefix']) in self.store.path(workspace,artifact).parents
 
-    def list_figures(self, workspace, offset=0, limit=20):
+    def list_figures(self, workspace, offset=0, limit=20, detail='compact'):
         prefix, data, pending = self.source_data(workspace)
         figures = [dict(f,slide=s['n'],artifact=prefix+'/source/'+f['file']) for s in data['slides'] for f in s['figures']]
+        if detail == 'compact': figures = [_compact_figure(f) for f in figures]
         return {'figures':figures[offset:offset+limit], 'total':len(figures), 'next_offset':offset+limit if offset+limit<len(figures) else None, **({'labels_pending':True} if pending else {})}
 
     def get_figure(self, workspace, figure_id):

@@ -204,15 +204,18 @@ It is synchronous, not a job.
 
 **Use it to:** discover which extracted diagrams may be useful for cards.
 
-**Inputs:** `workspace`, `offset=0`, `limit=20`. **Returns:** `figures`, `total`,
-`next_offset`. Each record includes `fig_id`, slide provenance, crop artifact and
-OCR information. Requires extracted/early source data.
+**Inputs:** `workspace`, `offset=0`, `limit=20`, `detail="compact"`. **Returns:**
+`figures`, `total`, `next_offset`. A compact record (the default) has `fig_id`,
+`slide`, crop `artifact`, the distinct label texts as `labels` and a `quality`
+verdict; `detail="full"` returns every OCR region with its bounding box instead,
+and `get_figure` always returns the full record of one figure. Requires
+extracted/early source data.
 
 **Example:** `list_figures {"workspace":"WORKSPACE","limit":10}`.
 
 **Implementation:** [Sources.list_figures](../src/ankiplusmcp/sources.py) flattens the
 saved per-slide figure records and attaches workspace-relative crop paths.
-During early extraction, `ocr_labels: null` means labels are not read yet;
+During early extraction, `ocr_labels: null` (compact: `labels: null`) means labels are not read yet;
 `[]` means OCR completed and found none. Look for `labels_pending`.
 
 ### get_figure
