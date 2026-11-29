@@ -4,6 +4,14 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- Companion skill: card backs (Extras) are written to be read at a glance, in
+  the shape AnKing uses: one to three short bullets (why, a case or clinical
+  consequence, the confusable contrast) plus a figure, with the source as a
+  quiet footer. Textbooks supply context and figures rather than being
+  summarised onto the card, and source disagreements stay in the report.
+
 ## 0.3.9 (2026-11-29)
 
 - **Textbook library.** Choose a Books folder and AnkiPlus maps your textbook
