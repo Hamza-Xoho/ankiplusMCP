@@ -53,3 +53,28 @@ def test_extra_roots_keep_resolution_pending_and_append(tmp_path):
     assert store.source_roots == (x, books)
     (books/'b.txt').write_text('hi')
     assert store.source(str(books/'b.txt'))
+
+
+@pytest.mark.parametrize('content', ['{not json', '["a list"]', '{"study_mode": "sometimes"}', '\x00\xff'])
+def test_corrupt_settings_file_is_overwritten_on_save(tmp_path, content, caplog):
+    p = tmp_path/'cfg'/'library-settings.json'
+    p.parent.mkdir()
+    p.write_text(content, encoding='utf-8')
+    s = settings.save_library_settings(p, study_mode='books')
+    assert s.study_mode == 'books' and s.conflict_rule is None
+    assert settings.load_library_settings(p).study_mode == 'books'
+    assert 'library settings' in caplog.text.lower()
+
+
+def test_corrupt_settings_file_does_not_block_setup_or_leak_a_path(tmp_path):
+    from ankiplusmcp.library import Library
+    p = tmp_path/'cfg'/'library-settings.json'
+    p.parent.mkdir()
+    p.write_text('{not json', encoding='utf-8')
+    lib = Library(tmp_path/'lib', [], p)
+    assert lib.status()['setup_needed'] is True
+    st = lib.save_settings(study_mode='slides')
+    assert st['setup_needed'] is False and st['settings']['conflict_rule'] == 'slides'
+    with pytest.raises(ValueError) as err:
+        settings.save_library_settings(p, study_mode='sometimes')
+    assert str(tmp_path) not in str(err.value)

@@ -25,6 +25,16 @@ log = logging.getLogger(__name__)
 
 OCR_DPI = 200
 _KEEP = ("layer", "repaired")
+RETRY_AFTER = 12 * 3600  # a failed chapter is tried again on a run at least this many seconds later
+
+
+def have_ocr() -> bool:
+    """Whether an OCR engine is installed (either OCRia-nano or Tesseract)."""
+    from ..doctor import have
+    try:
+        return have("ocr")
+    except Exception:
+        return False
 
 
 def _join_lines(words: list[dict]) -> str:
@@ -91,7 +101,8 @@ def _parse(library, book_id: str, n: int, ocr, cancel) -> str:
             outcome = _work(library, key, rec, ch, ocr, cancel)
         except Exception:
             log.warning("could not parse chapter %s of book %s", n, book_id, exc_info=True)
-            _mark(library, key, sha, n, state="failed", reason=messages.chapter_failed())
+            _mark(library, key, sha, n, state="failed", reason=messages.chapter_failed(),
+                  failed_at=time.time(), ocr_missing=not have_ocr())
             return "failed"
         return outcome
     finally:
@@ -140,6 +151,9 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
         if doc is not None:
             doc.close()
     if rows:
+        live = library.catalog.load()["books"].get(key)  # no lock: a cheap check, the update below decides
+        if live is None or live["sha256"] != rec["sha256"]:
+            return "gone"  # the book changed or went away meanwhile: write nothing for the old copy
         library.index.replace_pages(rec["id"], rows)
     done = {p for p, _, _ in rows}
     with library.catalog.update() as state:  # last step: until here the chapter stays 'mapped'
@@ -150,7 +164,8 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
         if c is None:
             return "gone"
         c["state"] = "parsed"
-        c.pop("reason", None)
+        for stale in ("reason", "failed_at", "ocr_missing"):
+            c.pop(stale, None)
         live["needs_parse"] = [p for p in live.get("needs_parse", []) if p not in done]
         state["wanted"] = [w for w in state.get("wanted", []) if list(w) != [rec["id"], ch["n"]]]
         rates = state.setdefault("rates", {})
@@ -177,12 +192,25 @@ def _mark(library, key: str, sha: str, n: int, **fields) -> None:
         state["wanted"] = [w for w in state.get("wanted", []) if list(w) != [live["id"], n]]
 
 
-def _open_chapters(rec: dict) -> list[int]:
-    return [c["n"] for c in rec.get("chapters", []) if c["state"] == "mapped"]
+def retry_due(c: dict, now: float, ocr_ok: bool) -> bool:
+    """A failed chapter is tried again 12 hours later, or at once when it failed for want of an OCR engine
+    that is installed now."""
+    if c.get("state") != "failed":
+        return False
+    if c.get("ocr_missing") and ocr_ok:
+        return True
+    return now - float(c.get("failed_at") or 0) >= RETRY_AFTER
 
 
-def queue(state: dict, settings, wanted) -> list[tuple[str, int]]:
-    """Unparsed, not-failed chapters of mapped books: wanted, then current subjects, then smallest books first."""
+def _open_chapters(rec: dict, now: float, ocr_ok: bool) -> list[int]:
+    return [c["n"] for c in rec.get("chapters", [])
+            if c["state"] == "mapped" or retry_due(c, now, ocr_ok)]
+
+
+def queue(state: dict, settings, wanted, now: float | None = None, ocr_ok: bool = False) -> list[tuple[str, int]]:
+    """Unparsed chapters of mapped books (failed ones only when a retry is due): wanted, then current
+    subjects, then smallest books first."""
+    now = time.time() if now is None else now
     books = [r for r in state.get("books", {}).values() if r.get("status") == "mapped"]
     by_id = {r["id"]: r for r in books}
     out: list[tuple[str, int]] = []
@@ -195,7 +223,7 @@ def queue(state: dict, settings, wanted) -> list[tuple[str, int]]:
 
     for w in wanted or []:
         bid, n = w[0], int(w[1])
-        if bid in by_id and n in _open_chapters(by_id[bid]):
+        if bid in by_id and n in _open_chapters(by_id[bid], now, ocr_ok):
             add((bid, n))
 
     def size(r: dict):
@@ -206,9 +234,9 @@ def queue(state: dict, settings, wanted) -> list[tuple[str, int]]:
     for s in subjects:
         for r in ranked:
             if (r.get("subject") or "").casefold() == s:
-                for n in _open_chapters(r):
+                for n in _open_chapters(r, now, ocr_ok):
                     add((r["id"], n))
     for r in ranked:
-        for n in _open_chapters(r):
+        for n in _open_chapters(r, now, ocr_ok):
             add((r["id"], n))
     return out

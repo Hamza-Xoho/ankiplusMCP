@@ -5,6 +5,9 @@ import pytest
 from filelock import FileLock
 
 from ankiplusmcp.library import messages
+import time
+
+from ankiplusmcp.library import parse as parse_mod
 from ankiplusmcp.library.parse import parse_chapter, queue
 from ankiplusmcp.settings import LibrarySettings
 
@@ -127,6 +130,7 @@ def test_queue_order_wanted_then_current_subjects_then_small_books():
         _book("anat2", "Anatomy", 100, ["mapped"]),
         _book("gone", "Anatomy", 10, ["mapped"], status="missing"),
     ]
+    books[1]["chapters"][2]["failed_at"] = time.time()  # failed just now: not retried yet
     state = {"books": {b["sha256"]: b for b in books}}
     settings = LibrarySettings(current_subjects=("Physiology", "anatomy"))
     wanted = [("big", 2), ("small", 2), ("gone", 1), ("big", 2), ("nope", 1)]
@@ -204,3 +208,87 @@ def test_permission_error_writing_the_index_is_not_access_denied(blank_lib, monk
     assert not parse_chapter(lib, bid, 1, ocr=lambda p: "text")
     assert lib.resolve_book(bid)["status"] == "mapped"
     assert _chapter(lib, bid, 1)["state"] == "failed"
+
+
+def _boom(page):
+    raise RuntimeError("engine failed")
+
+
+def _fail_at(lib, bid, n, seconds_ago, **extra):
+    with lib.catalog.update() as state:
+        rec = next(r for r in state["books"].values() if r["id"] == bid)
+        c = next(c for c in rec["chapters"] if c["n"] == n)
+        c.update(state="failed", reason=messages.chapter_failed(), failed_at=time.time() - seconds_ago, **extra)
+
+
+def test_failed_chapter_records_when_and_is_retried_after_twelve_hours(blank_lib, monkeypatch):
+    lib, bid = blank_lib
+    monkeypatch.setattr(parse_mod, "have_ocr", lambda: True)
+    before = time.time()
+    assert parse_chapter(lib, bid, 1, ocr=_boom) is False
+    ch = _chapter(lib, bid, 1)
+    assert ch["state"] == "failed" and ch["failed_at"] >= before and not ch.get("ocr_missing")
+    assert (bid, 1) not in queue(lib.catalog.load(), None, [])  # just failed: not yet
+    _fail_at(lib, bid, 1, 13 * 3600)
+    assert (bid, 1) in queue(lib.catalog.load(), None, [])
+    lib.ocr = lambda page: "Constrictor muscles of the wall"
+    assert lib.parse_next() == (bid, 1)  # retried, and this time it works
+    ch = _chapter(lib, bid, 1)
+    assert ch["state"] == "parsed" and "reason" not in ch and "failed_at" not in ch
+
+
+def test_chapter_failed_for_missing_ocr_is_retried_once_the_engine_is_there(blank_lib, monkeypatch):
+    lib, bid = blank_lib
+    monkeypatch.setattr(parse_mod, "have_ocr", lambda: False)
+    assert parse_chapter(lib, bid, 1, ocr=_boom) is False
+    assert _chapter(lib, bid, 1)["ocr_missing"] is True
+    state = lib.catalog.load()
+    assert (bid, 1) not in queue(state, None, [], ocr_ok=False)
+    assert (bid, 1) in queue(state, None, [], ocr_ok=True)
+
+
+def test_status_stops_promising_failed_chapters_and_says_so(blank_lib, monkeypatch):
+    lib, bid = blank_lib
+    lib.save_settings(study_mode="books")
+    with lib.catalog.update() as state:
+        state["helper"] = {"installed": True}
+        rec = next(r for r in state["books"].values() if r["id"] == bid)
+        rec["text_quality"] = "partial"
+        rec["chapters"][1]["state"] = "parsed"
+    _fail_at(lib, bid, 1, 60)
+    title = lib.resolve_book(bid)["title"]
+    monkeypatch.setattr(parse_mod, "have_ocr", lambda: True)
+    st = lib.status()
+    assert st["message"] == messages.ready(1)  # no "tonight", no "full text when you need it"
+    assert st["estimate"] is None
+    assert messages.chapters_unreadable(title) in st["needs_you"]
+    assert st["books"][0]["chapters_failed"] == 1
+    _fail_at(lib, bid, 1, 60, ocr_missing=True)
+    monkeypatch.setattr(parse_mod, "have_ocr", lambda: False)
+    needs = lib.status()["needs_you"]
+    assert messages.ocr_missing(title) in needs and messages.chapters_unreadable(title) not in needs
+    for sentence in (messages.ocr_missing(title), messages.chapters_unreadable(title), messages.chapter_failed()):
+        assert "/" not in sentence and "`" not in sentence and sentence.endswith(".")
+
+
+def test_book_dropped_during_parse_leaves_no_index_rows(blank_lib):
+    lib, bid = blank_lib
+
+    def ocr_while_book_is_replaced(page):
+        with lib.catalog.update() as state:  # the file changed: a rescan dropped the old record
+            for key in [k for k, r in state["books"].items() if r["id"] == bid]:
+                state["books"].pop(key)
+        lib.index.drop_book(bid)
+        return "Constrictor muscles of the wall"
+
+    assert parse_chapter(lib, bid, 1, ocr=ocr_while_book_is_replaced) is False
+    assert bid not in lib.index.books()
+
+
+def test_refresh_drops_index_rows_of_books_no_longer_in_the_library(blank_lib):
+    lib, bid = blank_lib
+    lib.index.replace_pages("orphan123456", [(1, "ocr", "Constrictor muscles of an old copy")])
+    assert lib.index.books() == {bid, "orphan123456"}
+    lib.refresh(force=True, wait=None)
+    assert lib.index.books() == {bid}
+    assert lib.search("constrictor", None, 0, 5)["total"] == 0

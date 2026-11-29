@@ -489,3 +489,39 @@ def test_successful_setup_stops_the_in_server_fallback(text_lib, tmp_path):
     library.start_overnight_reading(home=tmp_path, platform="darwin", run=FakeRun(), python="/p")
     thread.join(5)
     assert not thread.is_alive()
+
+
+def test_server_rescan_keeps_access_denied_from_the_worker(tmp_path, make_book):
+    books = tmp_path / "Books"
+    books.mkdir()
+    make_book(pages=4, toc=[[1, "One", 1], [1, "Two", 3]], body={2: ""}, path=books / "Scan.pdf")
+    settings = tmp_path / "s.json"
+    server = Library(tmp_path / "library", [books], settings)
+    server.refresh(force=True, wait=None)
+    worker = Library(tmp_path / "library", [books], settings)
+
+    def denied(path):
+        raise PermissionError(1, "Operation not permitted", path)
+    worker._open = denied
+    worker.ocr = lambda page: "text"
+    while worker.parse_next() is not None:
+        pass
+    server.refresh(force=True, wait=None)  # Claude's own permissions may differ: the rescan must not undo it
+    (rec,) = server.catalog.load()["books"].values()
+    assert rec["status"] == "access_denied"
+    assert messages.access_denied(rec["title"]) in server.status()["needs_you"]
+
+
+def test_in_server_fallback_rechecks_books_it_was_refused(text_lib):
+    library, _ = text_lib
+    with library.catalog.update() as state:
+        (rec,) = state["books"].values()
+        rec["status"] = "access_denied"
+    t = library.start_background(pause=0.01, idle=0.05)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and _states(library) != ["parsed"] * 3:
+        time.sleep(0.05)
+    library.stop_background()
+    t.join(5)
+    (rec,) = library.catalog.load()["books"].values()
+    assert rec["status"] == "mapped" and _states(library) == ["parsed"] * 3

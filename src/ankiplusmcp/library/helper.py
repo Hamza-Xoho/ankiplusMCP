@@ -230,18 +230,7 @@ def _chapter_state(library: Library, book_id: str, n: int) -> str:
 
 def _recheck_denied(library: Library, log) -> None:
     """Books this worker was refused earlier: if the student has since allowed access, read them again."""
-    for key, rec in library.catalog.load()["books"].items():
-        if rec.get("status") != "access_denied" or not rec.get("chapters"):
-            continue
-        try:
-            if is_placeholder(os.stat(rec["path"])):  # never open a Drive placeholder
-                continue
-            with open(rec["path"], "rb"):
-                pass
-        except OSError:
-            continue
-        if library._set(key, rec["sha256"], status="mapped"):
-            log(f"book {rec['id']}: access allowed again")
+    library.recheck_denied(log)
 
 
 def _caffeinate(platform: str, popen):

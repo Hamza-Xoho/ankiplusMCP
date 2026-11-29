@@ -1,6 +1,7 @@
 """Launch-time defaults: where workspaces live, which directories may be read, and the card profile."""
 from dataclasses import dataclass, replace
 import json
+import logging
 import os
 from pathlib import Path
 import tomllib
@@ -178,7 +179,9 @@ def load_library_settings(path: Path):
     if not path.is_file(): return None
     try: data = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError) as exc:
-        raise ValueError(f'Library settings file {path} is not readable: {exc}') from exc
+        raise ValueError(f'The library settings file is not readable: {exc}') from exc
+    if not isinstance(data, dict):
+        raise ValueError('The library settings file does not hold settings.')
     known = {k: data[k] for k in LibrarySettings.__dataclass_fields__ if k in data}
     return _validated(LibrarySettings(**known))
 
@@ -188,7 +191,12 @@ def save_library_settings(path: Path, **changes) -> LibrarySettings:
     from cards.common.files import atomic_write
     unknown = sorted(set(changes) - set(LibrarySettings.__dataclass_fields__))
     if unknown: raise ValueError(f'Unknown library setting {unknown[0]!r}.')
-    updated = _validated(replace(load_library_settings(path) or LibrarySettings(), **changes))
+    try:
+        stored = load_library_settings(path)
+    except (ValueError, TypeError) as exc:  # corrupt or hand-edited: start again rather than block setup
+        logging.getLogger(__name__).warning('library settings file unreadable, replacing it: %s', exc)
+        stored = None
+    updated = _validated(replace(stored or LibrarySettings(), **changes))
     data = {k: list(v) if isinstance(v, tuple) else v for k, v in vars(updated).items()}
     atomic_write(path, json.dumps(data, indent=2, sort_keys=True) + '\n')
     return updated

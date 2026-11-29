@@ -108,7 +108,10 @@ def _path_id(path: str) -> str:
 
 
 _PLACEHOLDER, _ERROR, _TIMEOUT, _SKIP = (object() for _ in range(4))
-_RETRY = ("unreadable", "access_denied")
+# Only a hash failure is retried on rescan. access_denied is set by whoever was refused reading the
+# book (often the overnight worker, whose permissions differ from Claude's); a rescan under Claude's
+# permissions must not undo it, so only the worker's recheck clears it while the file is unchanged.
+_RETRY = ("unreadable",)
 
 
 def _by_path(books: dict) -> dict:
@@ -182,11 +185,18 @@ class Catalog:
 
         # Phase 1, outside the lock: hash what needs hashing (slow, may hang on Drive).
         hashes: dict[str, object] = {}
+        before = self.load()
+        by_path = _by_path(before["books"])
+        dups = before.get("duplicates") or {}
         for b in found:
             if b["placeholder"]:
                 continue
-            rec = _by_path(self.load()["books"]).get(b["path"])
+            rec = by_path.get(b["path"])
             if _unchanged(rec, b):
+                continue
+            dup = dups.get(b["path"])
+            if rec is None and dup and dup[0] == b["size"] and dup[1] == b["mtime"] and dup[2]:
+                hashes[b["path"]] = dup[2]  # an unchanged second copy: its hash is known
                 continue
             try:
                 if is_placeholder(stat(b["path"])):  # Drive took it offline meanwhile
@@ -206,6 +216,10 @@ class Catalog:
     def _apply(self, state, found, unreach, hashes, folders, on_drop, out) -> None:
         books: dict = state["books"]
         found_paths = {b["path"] for b in found}
+        old_dups = state.get("duplicates") or {}
+        dups = {p: d for p, d in old_dups.items()  # copies we could not look at this time are kept
+                if any(Path(p).is_relative_to(u) for u in unreach)}
+        state["duplicates"] = dups
         seen: set[str] = set()  # keys of records whose file is present
 
         def folder_of(path: str) -> Path:
@@ -269,6 +283,7 @@ class Catalog:
                 if known["path"] == path:
                     known.update(size=b["size"], mtime=b["mtime"])
                 elif known["path"] in found_paths:
+                    dups[path] = [b["size"], b["mtime"], sha]  # remembered so it is not hashed again
                     continue  # a second copy of a book that is still in place
                 else:
                     title, subject = title_and_subject(Path(path), folder_of(path))

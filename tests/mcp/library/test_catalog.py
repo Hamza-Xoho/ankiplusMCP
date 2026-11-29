@@ -262,3 +262,21 @@ def test_update_saves_on_exit_only_without_error(tmp_path):
     except RuntimeError:
         pass
     assert cat.load()["helper"] == {"a": 1}
+
+
+def test_unchanged_duplicate_copy_is_not_rehashed(tmp_path):
+    _pdf(tmp_path / "a.pdf"); b = _pdf(tmp_path / "b.pdf")
+    cat = Catalog(tmp_path / "lib")
+    cat.rescan([tmp_path])
+    calls = []
+
+    def counting(p):
+        calls.append(Path(p).name)
+        return sha256_file(p)
+    r = cat.rescan([tmp_path], hasher=counting)
+    assert calls == [] and r["new"] == [] and r["moved"] == [] and r["missing"] == []
+    assert str(b) in cat.load()["duplicates"]
+    _pdf(b, b"%PDF-1.4 other")  # the copy is edited: hashed again, and it is a book of its own now
+    os.utime(b, (1, 1))
+    r = cat.rescan([tmp_path], hasher=counting)
+    assert calls == ["b.pdf"] and len(r["new"]) == 1 and str(b) not in cat.load()["duplicates"]

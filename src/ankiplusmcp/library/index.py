@@ -87,6 +87,12 @@ class Index:
             db.execute("DELETE FROM fts WHERE book=?", (book,))
             db.execute("DELETE FROM pages WHERE book=?", (book,))
 
+    def books(self) -> set[str]:
+        """Every book id that has rows in the index."""
+        with closing(self._connect()) as db:
+            cur = db.execute("SELECT book FROM pages UNION SELECT DISTINCT book FROM fts")
+            return {b for (b,) in cur}
+
     def pages(self, book: str, first: int, last: int) -> list[dict]:
         with closing(self._connect()) as db:
             cur = db.execute(

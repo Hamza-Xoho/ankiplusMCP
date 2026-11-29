@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..store import DomainError
 from . import messages
+from . import parse as parse_mod
 from .catalog import Catalog, is_placeholder
 from .index import Index
 from .parse import _parse, default_ocr, queue
@@ -166,6 +167,9 @@ class Library:
         out = self.catalog.rescan(self.folders, on_drop=self.index.drop_book)
         self._unreachable = [Path(p).name or str(p) for p in out["unreachable"] if Path(p) in self.folders]
         books = self.catalog.load()["books"]
+        known = {r["id"] for r in books.values()}
+        for orphan in self.index.books() - known:  # left behind by a book that changed during a parse
+            self.index.drop_book(orphan)
         by_path = {r["path"]: r for r in books.values()}
         self._fetching = [by_path[p]["title"] if p in by_path else _filename_title(p)
                           for p in out["unreachable"] if Path(p) not in self.folders]
@@ -269,7 +273,7 @@ class Library:
         """Parse the first chapter in queue order that no one else is parsing; None when nothing is left."""
         state = self.catalog.load()
         wanted = [tuple(w) for w in state.get("wanted", [])]
-        items = queue(state, self._settings(), wanted)
+        items = queue(state, self._settings(), wanted, ocr_ok=parse_mod.have_ocr())
         if only_wanted:
             items = [i for i in items if i in set(wanted)]
         for book_id, n in items:
@@ -280,6 +284,25 @@ class Library:
                 continue  # someone else has it, it changed, or access was refused: try the next one
             return book_id, n
         return None
+
+    def recheck_denied(self, log=None) -> None:
+        """Books this reader was refused earlier: if the student has since allowed access, read them again.
+
+        Only the reader that parses (the overnight worker, or the in-server fallback when no helper is
+        installed) calls this, because the permission that matters is its own. A rescan never clears it.
+        """
+        for key, rec in self.catalog.load()["books"].items():
+            if rec.get("status") != "access_denied" or not rec.get("chapters"):
+                continue
+            try:
+                if is_placeholder(os.stat(rec["path"])):  # never open a Drive placeholder
+                    continue
+                with open(rec["path"], "rb"):
+                    pass
+            except OSError:
+                continue
+            if self._set(key, rec["sha256"], status="mapped") and log is not None:
+                log(f"book {rec['id']}: access allowed again")
 
     def _start_ondemand(self) -> None:
         with self._ondemand_lock:
@@ -324,7 +347,14 @@ class Library:
 
     def _run_background(self, stop, pause: float, idle: float) -> None:
         errors = 0
+        checked = 0.0
         while not stop():
+            if time.monotonic() - checked >= idle:
+                checked = time.monotonic()
+                try:
+                    self.recheck_denied()
+                except Exception:
+                    log.exception("could not recheck refused books")
             if self.refreshing():  # wait for the mapping to settle before reading chapters
                 self._bg_stop.wait(min(idle, 1.0))
                 continue
@@ -386,7 +416,7 @@ class Library:
         ocr_rate = rates.get("ocr") or DEFAULT_OCR_SECONDS
         seconds, any_left = 0.0, False
         for r in mapped:
-            left = [c for c in r["chapters"] if c["state"] != "parsed"]
+            left = [c for c in r["chapters"] if c["state"] == "mapped"]  # failed ones are not promised
             pages = sum(c["pdf_end"] - c["pdf_start"] + 1 for c in left)
             if not pages:
                 continue
@@ -412,7 +442,15 @@ class Library:
         if cfg is not None and cfg.study_mode == "both" and cfg.conflict_rule is None:
             needs.append(messages.conflict_rule_missing())
         mapped = [r for r in books if r["status"] == "mapped"]
-        unparsed = any(c["state"] != "parsed" for r in mapped for c in r["chapters"])
+        failed = {r["id"]: [c for c in r["chapters"] if c["state"] == "failed"] for r in mapped}
+        if any(failed.values()):
+            ocr_ok = parse_mod.have_ocr()
+            for r in mapped:
+                if failed[r["id"]]:
+                    no_engine = not ocr_ok and any(c.get("ocr_missing") for c in failed[r["id"]])
+                    needs.append((messages.ocr_missing if no_engine else messages.chapters_unreadable)(r["title"]))
+        # failed chapters are not promised for tonight or "when you need it"; they are retried later
+        unparsed = any(c["state"] == "mapped" for r in mapped for c in r["chapters"])
         pending = sum(1 for r in books if r["status"] == "pending")
         if not self.folders:
             message = messages.no_folder()
@@ -422,7 +460,8 @@ class Library:
             message = messages.setup_needed()
         else:
             message = messages.ready(len(mapped), tonight=unparsed and bool(state["helper"].get("installed")))
-            partial = sum(1 for r in mapped if r.get("text_quality") == "partial")
+            partial = sum(1 for r in mapped if r.get("text_quality") == "partial"
+                          and any(c["state"] == "mapped" for c in r["chapters"]))
             if partial:
                 message += " " + messages.headings_only(partial)
         return {
@@ -432,6 +471,7 @@ class Library:
             "books": [{"book": r["id"], "title": r["title"], "subject": r.get("subject"), "pages": r.get("pages"),
                        "status": r["status"],
                        "chapters_parsed": sum(1 for c in r["chapters"] if c["state"] == "parsed"),
+                       "chapters_failed": sum(1 for c in r["chapters"] if c["state"] == "failed"),
                        "chapters_total": len(r["chapters"]),
                        "searchable": r["status"] == "mapped" and r.get("text_quality") in ("good", "spaced")}
                       for r in books],

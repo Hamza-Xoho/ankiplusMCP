@@ -75,7 +75,16 @@ def parsing_now(title: str, first: int, last: int) -> str:
 
 
 def chapter_failed() -> str:
-    return "I couldn't read this chapter's pages. I'll leave it as it is for now."
+    return "I couldn't read this chapter's pages yet. I'll try again later."
+
+
+def chapters_unreadable(title: str) -> str:
+    return f"I couldn't read some pages of {title} yet. I'll try again later."
+
+
+def ocr_missing(title: str) -> str:
+    return (f"I can't read the scanned pages of {title} until AnkiPlus's text-reading engine is installed. "
+            "Reinstall AnkiPlus, then I'll try again.")
 
 
 def pages_without_text() -> str:
