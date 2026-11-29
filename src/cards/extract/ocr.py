@@ -253,7 +253,7 @@ def merge_stacked_lines(regions, gap_ratio=0.8, overlap_frac=0.45):
             vgap = r["top"] - (m["top"] + m["height"])
             same_size = 0.5 <= (r["height"] / lh) <= 2.0
             if (inter / narrow >= overlap_frac
-                    and -0.25 * lh <= vgap <= gap_ratio * lh
+                    and -0.5 * lh <= vgap <= gap_ratio * lh   # padded boxes of adjacent lines overlap
                     and same_size and continues(m["text"], r["text"])):
                 bottom = max(m["top"] + m["height"], r["top"] + r["height"])
                 right = max(r1, r2)
@@ -294,7 +294,53 @@ def continues(above, below):
     words = above.split()
     if words and (words[-1].lower() in _RUN_ON or above.rstrip().endswith(("-", ",", "/"))):
         return True
+    # "Sublingual" / "Gland": a lone head noun finishes the label above unless that label already has one.
+    tail = below.split()
+    if (len(tail) == 1 and _norm(tail[0]) in _HEAD_NOUNS and words
+            and _norm(words[-1]) not in _HEAD_NOUNS):
+        return True
     return above.isupper() and below.isupper()
+
+
+# Nouns that end an anatomical name; alone on a line they belong to the label above.
+_HEAD_NOUNS = {"gland", "glands", "duct", "ducts", "nerve", "nerves", "artery", "arteries", "vein", "veins",
+               "muscle", "muscles", "ligament", "bone", "tonsil", "fold", "cell", "cells", "process",
+               "cartilage", "fossa", "tubercle", "recess", "sinus", "membrane", "tissue", "lobe", "node",
+               "nodes", "plexus", "ganglion", "canal", "tube", "fascia", "a", "n", "v", "m"}
+
+
+def join_row_fragments(regions, gap_ratio=2.5):
+    """Re-attach a lower-case fragment to the region just left of it on the same row.
+
+    OCR sometimes returns "Stylohyoid" and "ligament" as two regions on one line.
+    Left alone, stacking would hang "ligament" under the label above it, mixing
+    two labels ("Styloid process ligament")."""
+    out = [dict(r) for r in sorted(regions, key=lambda r: (r["left"], r["top"]))]
+    joined = True
+    while joined:
+        joined = False
+        for r in out:
+            if not r["text"].lstrip()[:1].islower():
+                continue
+            for m in out:
+                if m is r:
+                    continue
+                overlap = min(m["top"] + m["height"], r["top"] + r["height"]) - max(m["top"], r["top"])
+                gap = r["left"] - (m["left"] + m["width"])
+                if (overlap >= 0.5 * min(m["height"], r["height"])
+                        and -0.5 * r["height"] <= gap <= gap_ratio * max(m["height"], r["height"])):
+                    right = max(m["left"] + m["width"], r["left"] + r["width"])
+                    bottom = max(m["top"] + m["height"], r["top"] + r["height"])
+                    m["top"] = min(m["top"], r["top"])
+                    m["width"], m["height"] = right - m["left"], bottom - m["top"]
+                    m["text"] += " " + r["text"]
+                    m["conf"] = min(m["conf"], r["conf"])
+                    out.remove(r)
+                    joined = True
+                    break
+            if joined:
+                break
+    return out
 
 
 def garbled(text):
@@ -303,8 +349,14 @@ def garbled(text):
     Real labels are lower, Title or UPPER case words, plus short abbreviations
     (mRNA, IgA). Words such as "pOSteTTOT", "TIee" or "VIewS" are misreads."""
     import re
-    return any(not (len(w) <= 4 or w.islower() or w.isupper() or w.istitle())
-               for w in re.findall(r"[A-Za-z]+", text))
+    if any(not (len(w) <= 4 or w.islower() or w.isupper() or w.istitle())
+           for w in re.findall(r"[A-Za-z]+", text)):
+        return True
+    # Latin letters mixed with another script inside one word ("TபԻนlar") are a misread.
+    for word in re.findall(r"[^\W\d_]+", text):
+        if re.search(r"[A-Za-z]", word) and any(ord(c) > 0x24F for c in word):
+            return True
+    return False
 
 
 GARBLED_BELOW = 90   # a case-scrambled region under this confidence is dropped, not offered as a label
@@ -403,7 +455,7 @@ def extract(path, min_conf=20, min_len=2, pad=0.004, group=True):
         })
     regions = [r for r in regions if _looks_like_label(r)
                and not (r["conf"] < GARBLED_BELOW and garbled(r["text"]))]
-    regions = merge_stacked_lines(regions)
+    regions = merge_stacked_lines(join_row_fragments(regions))
     regions.sort(key=lambda r: (r["top"], r["left"]))
 
     # group repeated labels so every instance shares one cloze index

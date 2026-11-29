@@ -144,3 +144,38 @@ def test_finished_extraction_reports_candidates(tmp_path, monkeypatch):
     cached = finish()                                   # a cache hit reports the same shortlist
     assert cached['cached'] is True and cached['figures'] == result['figures']
     s.close()
+
+
+def test_row_fragment_rejoins_its_own_label_not_the_one_above():
+    regions = [region('Styloid process', .10, left=.60, width=.20),
+               region('Stylohyoid', .15, left=.60, width=.12), region('ligament', .15, left=.73, width=.10),
+               region('Stylopharyngeus', .20, left=.60, width=.15), region('muscle', .20, left=.76, width=.07)]
+    merged = ocr.merge_stacked_lines(ocr.join_row_fragments(regions))
+    assert sorted(r['text'] for r in merged) == sorted(['Styloid process', 'Stylohyoid ligament', 'Stylopharyngeus muscle'])
+
+
+def test_lone_head_noun_finishes_the_label_above():
+    merged = ocr.merge_stacked_lines([region('Sublingual', .1), region('Gland', .15),
+                                      region('Palatoglossal fold', .4), region('Tonsil', .45)])
+    assert [r['text'] for r in merged] == ['Sublingual Gland', 'Palatoglossal fold', 'Tonsil']
+
+
+def test_padded_lines_that_overlap_still_stack():
+    merged = ocr.merge_stacked_lines([region('Serous', .386, height=.0373), region('demilune', .4128, height=.0373)])
+    assert [r['text'] for r in merged] == ['Serous demilune']
+
+
+def test_mixed_script_word_is_garbled():
+    assert ocr.garbled('TபԻนlar') and not ocr.garbled('Lingúal a.') and not ocr.garbled('łypopharynx')
+
+
+def test_crop_inside_a_larger_figure_is_a_duplicate_and_side_strips_are_chrome(tmp_path):
+    labels = ['Serous acinus', 'Intercalated duct', 'Striated ducts', 'Basal laminae', 'Mucous tubule']
+    slides = deck(tmp_path, [
+        (2, 'Divider', [(figure('p02_f1', ['College'], bbox=(0, 0, .22, 1)), 8)]),
+        (7, 'Glands', [(figure('p07_f1', labels + ['Acini'], bbox=(0, .4, 1, 1)), 1),
+                       (figure('p07_f2', labels, bbox=(.55, .42, 1, 1)), 2)])])
+    ranked = candidates.assess(slides, tmp_path)
+    assert [c['fig_id'] for c in ranked] == ['p07_f1'] and ranked[0]['same_figure'] == ['p07_f2']
+    quality = {f['fig_id']: f['quality'] for s in slides for f in s['figures']}
+    assert quality['p07_f2']['duplicate_of'] == 'p07_f1' and quality['p02_f1']['chrome'] == 'banner'
