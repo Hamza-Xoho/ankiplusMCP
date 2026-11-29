@@ -6,6 +6,7 @@ or opened, because that would trigger a download.
 from __future__ import annotations
 
 import hashlib
+import contextlib
 import json
 import os
 import re
@@ -106,6 +107,38 @@ def _path_id(path: str) -> str:
     return "path-" + hashlib.sha1(path.encode()).hexdigest()[:12]
 
 
+_PLACEHOLDER, _ERROR, _TIMEOUT, _SKIP = (object() for _ in range(4))
+_RETRY = ("unreadable", "access_denied")
+
+
+def _by_path(books: dict) -> dict:
+    return {r["path"]: r for r in books.values()}
+
+
+def _unchanged(rec, b) -> bool:
+    """Same path, size and mtime as a hashed, healthy record: nothing to do."""
+    return (rec is not None and rec["sha256"] is not None and rec["size"] == b["size"]
+            and rec["mtime"] == b["mtime"] and rec["status"] not in _RETRY)
+
+
+def _hash_with_deadline(hasher, path: Path, budget: float):
+    box: dict = {}
+
+    def run():
+        try:
+            box["sha"] = hasher(path)
+        except Exception:
+            box["err"] = True
+
+    t = threading.Thread(target=run, daemon=True, name="library-hash")
+    t.start()
+    t.join(budget)
+    if t.is_alive():
+        return _TIMEOUT
+    return box["sha"] if "sha" in box else _ERROR
+
+
+
 class Catalog:
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -118,23 +151,60 @@ class Catalog:
             return _empty()
         return {**_empty(), **state}
 
+    def _write(self, state: dict) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(f"library.json.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(state, indent=1), "utf-8")
+        os.replace(tmp, self.path)
+
     def save(self, state: dict) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
         with FileLock(self.root / "library.lock"):
-            tmp = self.path.with_name(f"library.json.{os.getpid()}.{threading.get_ident()}.tmp")
-            tmp.write_text(json.dumps(state, indent=1), "utf-8")
-            os.replace(tmp, self.path)
+            self._write(state)
+
+    @contextlib.contextmanager
+    def update(self):
+        """Load, let the caller mutate, and save, all under the library lock."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        with FileLock(self.root / "library.lock"):
+            state = self.load()
+            yield state
+            self._write(state)
 
     def rescan(self, folders, hasher=sha256_file, open_doc=None, stat=os.stat,
-               on_drop: Callable[[str], None] | None = None, budget: float = 10.0) -> dict:
+               on_drop: Callable[[str], None] | None = None, budget: float = 10.0,
+               hash_budget: float = 120.0) -> dict:
         # open_doc is accepted for the later mapper; the catalog never opens a PDF.
         folders = [Path(f) for f in folders]
-        state = self.load()
-        state["folders"] = [str(f) for f in folders]
-        books: dict = state["books"]
         found, unreach = discover(folders, budget=budget, stat=stat)
         out = {"new": [], "changed": [], "moved": [], "missing": [], "not_downloaded": [],
-               "unreachable": [str(p) for p in unreach]}
+               "unreadable": [], "unreachable": [str(p) for p in unreach]}
+
+        # Phase 1, outside the lock: hash what needs hashing (slow, may hang on Drive).
+        hashes: dict[str, object] = {}
+        for b in found:
+            if b["placeholder"]:
+                continue
+            rec = _by_path(self.load()["books"]).get(b["path"])
+            if _unchanged(rec, b):
+                continue
+            try:
+                if is_placeholder(stat(b["path"])):  # Drive took it offline meanwhile
+                    hashes[b["path"]] = _PLACEHOLDER
+                    continue
+            except OSError:
+                hashes[b["path"]] = _ERROR
+                continue
+            hashes[b["path"]] = _hash_with_deadline(hasher, Path(b["path"]), hash_budget)
+
+        # Phase 2, under the lock: apply against freshly loaded state.
+        with self.update() as state:
+            state["folders"] = [str(f) for f in folders]
+            self._apply(state, found, unreach, hashes, folders, on_drop, out)
+        return out
+
+    def _apply(self, state, found, unreach, hashes, folders, on_drop, out) -> None:
+        books: dict = state["books"]
         found_paths = {b["path"] for b in found}
         seen: set[str] = set()  # keys of records whose file is present
 
@@ -147,30 +217,45 @@ class Catalog:
                 on_drop(rec["id"])
             shutil.rmtree(self.root / "books" / rec["id"], ignore_errors=True)
 
+        def add_placeholder(b) -> None:
+            pkey = f"path:{b['path']}"
+            books[pkey] = _record(_path_id(b["path"]), None, b, folder_of(b["path"]), "not_downloaded")
+            out["not_downloaded"].append(books[pkey]["id"])
+            seen.add(pkey)
+
         for b in found:
             path = b["path"]
             key = next((k for k, r in books.items() if r["path"] == path), None)
             rec = books.get(key) if key else None
+            sha = None
+            if not b["placeholder"]:
+                if _unchanged(rec, b):
+                    seen.add(key)
+                    if rec["status"] == "missing":
+                        rec["status"] = "pending"
+                    continue
+                sha = hashes.get(path, _SKIP)
+                if sha is _PLACEHOLDER:
+                    b = {**b, "placeholder": True}
             if b["placeholder"]:
                 if rec is None:
-                    pkey = f"path:{path}"
-                    books[pkey] = _record(_path_id(path), None, b, folder_of(path), "not_downloaded")
-                    out["not_downloaded"].append(books[pkey]["id"])
-                    seen.add(pkey)
-                else:
+                    add_placeholder(b)
+                else:  # a hashed record that went back online-only stays untouched
                     seen.add(key)
                     if rec["status"] == "not_downloaded":
                         out["not_downloaded"].append(rec["id"])
                 continue
-            if (rec is not None and not key.startswith("path:") and rec["size"] == b["size"]
-                    and rec["mtime"] == b["mtime"]):
-                seen.add(key)
-                if rec["status"] == "missing":
-                    rec["status"] = "pending"
+            if sha is _SKIP:
+                if rec is not None:
+                    seen.add(key)
                 continue
-            try:
-                sha = hasher(Path(path))
-            except OSError:
+            if sha is _TIMEOUT:
+                out["unreachable"].append(path)
+                if rec is not None:
+                    seen.add(key)
+                continue
+            if sha is _ERROR:
+                out["unreadable"].append(path)
                 if rec is not None:
                     seen.add(key)
                     rec["status"] = "unreadable"
@@ -180,21 +265,17 @@ class Catalog:
                 rec = None
             known = books.get(sha)
             if known is not None:
+                seen.add(sha)
                 if known["path"] == path:
                     known.update(size=b["size"], mtime=b["mtime"])
-                    seen.add(sha)
-                    if known["status"] == "missing":
-                        known["status"] = "pending"
                 elif known["path"] in found_paths:
-                    seen.add(sha)  # a second copy of a book that is still in place
+                    continue  # a second copy of a book that is still in place
                 else:
-                    known.update(path=path, size=b["size"], mtime=b["mtime"])
                     title, subject = title_and_subject(Path(path), folder_of(path))
-                    known.update(title=title, subject=subject)
-                    if known["status"] == "missing":
-                        known["status"] = "pending"
-                    seen.add(sha)
+                    known.update(path=path, size=b["size"], mtime=b["mtime"], title=title, subject=subject)
                     out["moved"].append(known["id"])
+                if known["status"] in ("missing", "unreadable", "access_denied"):
+                    known["status"] = "pending"
                 continue
             if rec is not None:  # same path, new content
                 drop(key)
@@ -212,5 +293,3 @@ class Catalog:
                 continue
             rec["status"] = "missing"
             out["missing"].append(rec["id"])
-        self.save(state)
-        return out

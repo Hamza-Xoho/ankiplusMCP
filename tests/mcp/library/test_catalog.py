@@ -135,16 +135,10 @@ def test_missing_not_flagged_for_unreachable_folder(tmp_path):
     a = tmp_path / "a"; _pdf(a / "x.pdf")
     cat = Catalog(tmp_path / "lib")
     cat.rescan([a])
-    st = cat.load(); st["folders"] = []; cat.save(st)
-    slow = lambda p, **k: time.sleep(5)
-    import ankiplusmcp.library.catalog as c
-    orig = c.discover
-    c.discover = lambda folders, budget=10.0, stat=os.stat: ([], list(folders))
-    try:
-        r = cat.rescan([a])
-    finally:
-        c.discover = orig
+    def slow(p, **k): time.sleep(5)
+    r = cat.rescan([a], stat=slow, budget=.2)
     assert r["missing"] == [] and r["unreachable"] == [str(a)]
+    assert next(iter(cat.load()["books"].values()))["status"] == "pending"
 
 
 def test_duplicate_copy_is_not_a_move(tmp_path):
@@ -162,3 +156,109 @@ def test_save_is_atomic_and_roundtrips(tmp_path):
     s = cat.load(); s["helper"] = {"x": 1}; cat.save(s)
     assert cat.load()["helper"] == {"x": 1}
     assert not list((tmp_path / "lib").glob("*.tmp"))
+
+
+def test_unreadable_is_retried_and_recovers(tmp_path):
+    f = _pdf(tmp_path / "a.pdf")
+    cat = Catalog(tmp_path / "lib")
+    cat.rescan([tmp_path])
+    f.write_bytes(b"%PDF edited")
+    calls = []
+    def flaky(p):
+        calls.append(p)
+        if len(calls) == 1:
+            raise OSError("denied")
+        return sha256_file(p)
+    r = cat.rescan([tmp_path], hasher=flaky)
+    assert r["unreadable"] == [str(f)]
+    assert next(iter(cat.load()["books"].values()))["status"] == "unreadable"
+    # same size+mtime as recorded would skip; unreadable must retry anyway
+    r = cat.rescan([tmp_path], hasher=flaky)
+    assert len(calls) == 2 and r["changed"] and cat.load()["books"][sha256_file(f)]["status"] == "pending"
+
+
+def test_unreadable_record_with_unchanged_stat_rehashes_and_recovers(tmp_path):
+    f = _pdf(tmp_path / "a.pdf")
+    cat = Catalog(tmp_path / "lib")
+    cat.rescan([tmp_path])
+    st = cat.load(); next(iter(st["books"].values()))["status"] = "unreadable"; cat.save(st)
+    calls = []
+    r = cat.rescan([tmp_path], hasher=lambda p: calls.append(p) or sha256_file(p))
+    assert len(calls) == 1 and r["new"] == [] and r["changed"] == []
+    assert next(iter(cat.load()["books"].values()))["status"] == "pending"
+
+
+def test_new_file_that_fails_to_hash_is_reported(tmp_path):
+    f = _pdf(tmp_path / "a.pdf")
+    def bad(p): raise PermissionError("no")
+    r = Catalog(tmp_path / "lib").rescan([tmp_path], hasher=bad)
+    assert r["unreadable"] == [str(f)] and r["new"] == []
+
+
+def test_file_that_became_placeholder_before_hashing_is_not_hashed(tmp_path):
+    f = _pdf(tmp_path / "a.pdf")
+    real = os.stat(f)
+    n = {"c": 0}
+    def stat(p, **k):
+        if Path(p) == f:
+            n["c"] += 1
+            return SimpleNamespace(st_size=real.st_size, st_mtime=real.st_mtime,
+                                   st_flags=DATALESS if n["c"] > 1 else 0)
+        return os.stat(p)
+    calls = []
+    cat = Catalog(tmp_path / "lib")
+    r = cat.rescan([tmp_path], hasher=lambda p: calls.append(p), stat=stat)
+    assert calls == [] and len(r["not_downloaded"]) == 1 and r["new"] == []
+
+
+def test_hash_timeout_marks_unreachable_and_leaves_records(tmp_path):
+    f = _pdf(tmp_path / "a.pdf")
+    cat = Catalog(tmp_path / "lib")
+    cat.rescan([tmp_path])
+    before = cat.load()["books"]
+    f.write_bytes(b"%PDF edited more")
+    t = time.monotonic()
+    r = cat.rescan([tmp_path], hasher=lambda p: time.sleep(5), hash_budget=.2)
+    assert time.monotonic() - t < 2
+    assert r["unreachable"] == [str(f)] and r["changed"] == [] and r["missing"] == []
+    assert cat.load()["books"] == before
+
+
+def test_hashed_record_going_back_online_only_stays_untouched(tmp_path):
+    f = _pdf(tmp_path / "a.pdf")
+    cat = Catalog(tmp_path / "lib")
+    cat.rescan([tmp_path])
+    before = cat.load()["books"]
+    fake = lambda p, **k: SimpleNamespace(st_size=1, st_mtime=1.0, st_flags=DATALESS)
+    calls = []
+    r = cat.rescan([tmp_path], hasher=lambda p: calls.append(p), stat=fake)
+    assert calls == [] and r["missing"] == [] and r["not_downloaded"] == []
+    assert cat.load()["books"] == before
+
+
+def test_rescan_does_not_overwrite_concurrent_updates(tmp_path):
+    _pdf(tmp_path / "a.pdf")
+    cat = Catalog(tmp_path / "lib")
+    cat.rescan([tmp_path])
+    def hasher(p):
+        # a worker updates the state while the slow hashing runs
+        with cat.update() as st:
+            st["helper"] = {"worker": "was here"}
+        return sha256_file(p)
+    (tmp_path / "b.pdf").write_bytes(b"%PDF b")
+    cat.rescan([tmp_path], hasher=hasher)
+    assert cat.load()["helper"] == {"worker": "was here"}
+
+
+def test_update_saves_on_exit_only_without_error(tmp_path):
+    cat = Catalog(tmp_path / "lib")
+    with cat.update() as st:
+        st["helper"] = {"a": 1}
+    assert cat.load()["helper"] == {"a": 1}
+    try:
+        with cat.update() as st:
+            st["helper"] = {"a": 2}
+            raise RuntimeError
+    except RuntimeError:
+        pass
+    assert cat.load()["helper"] == {"a": 1}
