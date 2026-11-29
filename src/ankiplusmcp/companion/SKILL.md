@@ -71,12 +71,12 @@ and note types alone unless the task is about them. Deleting is a last resort an
 needs an explicit request; suspending and tagging is the usual way to retire a card.
 
 **Respect the user's conventions and shared content.** Follow their tag scheme, note
-types and deck structure. A lecture's new notes belong in a deck of their own:
-never merge them into a parent or discipline deck where they mix with other
-lectures. If the Anki MCP can't create the usual path (some limit deck depth),
+types and deck structure. A lecture's new notes go in a deck of their own unless
+the user's structure or request says otherwise; don't fold them into a parent or
+discipline deck to get around a tool limit. If the Anki MCP can't create the usual path (some limit deck depth),
 create the lecture's deck at a depth it accepts, named the user's way, and tell the
 user where to drag it. Confirm the target deck exists before generating a write,
-and don't record a workaround as the user's convention. Shared decks (AnKing,
+and don't save a workaround to memory or notes as the user's convention. Shared decks (AnKing,
 AnkiHub-linked notes) are not the place for personal edits: propose unsuspending
 or a personal supplement instead.
 Note IDs and card IDs differ; suspension and unsuspension take card IDs.
@@ -102,12 +102,14 @@ forever. Reviewers, OCR and renders are tools for a named uncertainty, not steps
 run every time. Zero new cards is a legitimate result; a card count or tier
 percentage is never a target.
 
-Each turn re-reads the whole conversation, so a few full turns cost less than many
-small ones. Load the tools you expect to need in one go, run independent work in
-parallel (workspaces and extractions for several lectures, unrelated searches), and
-write a batch once its decisions are made. Don't fetch what you already have:
-search results often carry the fields needed, and full note info for shared-deck
-notes is mostly long tag lists. Try the main path before any fallback; a fallback
+Every round trip carries the whole conversation, so a few full turns cost less
+than many small ones. Where tools load on demand, load the ones you expect to need
+together. Run independent work in parallel (workspaces and extractions for several
+lectures, unrelated searches), but keep edits to one workspace, and writes that
+depend on each other, in sequence. Write a batch once its decisions are made.
+Don't re-fetch what search already returned; fetch full fields only when you need
+them to judge what a card asks (for shared-deck notes, full note info is mostly
+long tag lists). Try the main path before any fallback; a fallback
 that helped last time is not a reason to run it first.
 
 Keep a compact record of decisions as you go, so a later turn or a new session can
@@ -146,6 +148,6 @@ executed. Name unresolved gaps and suspected source errors. If the user has a st
 to do, such as dragging a lecture deck into place, say exactly what and where.
 After writes, remind the user to sync Anki.
 
-If you write a report file for a build, put the decision record in it rather than
-in the chat, so a later "adjust this lecture" can start from it instead of
-searching again.
+Include the build's decision record with the report: in the report file if you
+write one, otherwise as a compact table in chat, so a later "adjust this lecture"
+can start from it instead of searching again.
