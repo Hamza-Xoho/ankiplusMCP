@@ -12,6 +12,19 @@ Claude Desktop extension and the skill zip attached.
   slides left out) as a numbered list. Reply with the numbers you want and only
   those are unsuspended. Keyword hits outside the lecture's scope are left out.
 
+## 0.3.4 (2026-11-29)
+
+- `check_cards` warns about cloze answers that a card gives away (`LEAK`, for
+  example a visible "thyropharyngeus" next to a hidden "thyroid") and clozes
+  that cram in a list of three or more items (`LIST`).
+- The companion skill suggests `save_cards` plus `check_cards` on larger builds,
+  and covers lecture-vs-AnKing conflicts, paging searches that hit their limit,
+  searching every shared deck, and avoiding near-duplicate activation.
+
+Merged:
+
+- check_cards: warn on leaking sibling clozes and list clozes (#8)
+
 ## 0.3.3 (2026-11-29)
 
 - The companion skill gives each lecture its own deck when the usual deck path

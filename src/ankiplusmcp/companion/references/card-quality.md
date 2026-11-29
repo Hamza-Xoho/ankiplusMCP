@@ -25,8 +25,9 @@ available note types and fields; preserve shared types and templates.
   level. Use category hints only when they clarify scope without supplying the
   answer. Keep necessary conditions visible.
 - Check every generated cloze card separately. Visible siblings, sentence
-  grammar, titles and hints can reveal an answer. One good deletion is sufficient;
-  adding a deletion must add worthwhile retrieval practice.
+  grammar, titles and hints can reveal an answer, including through a shared word
+  stem (a visible "thyropharyngeus" gives away a hidden "thyroid"). One good
+  deletion is sufficient; adding a deletion must add worthwhile retrieval practice.
 - Test reverse directions only when useful and sufficiently specific. A category
   can have several valid members. Clozing both sides does not fix ambiguity.
 - For a genuine sequence, supply the order/context needed to distinguish steps.
@@ -34,6 +35,10 @@ available note types and fields; preserve shared types and templates.
 - Preserve the source's terminology, scope, hedges and units. Separate any
   requested outside explanation from lecture-supported facts and cite its source.
   Surface suspected errors instead of silently repeating or correcting them.
+- Write new cards consistently with the existing cards activated alongside them.
+  If the lecture states a generalisation that an activated AnKing card contradicts
+  or qualifies, don't let the new front teach it unqualified: word it to the
+  lecture's scope, put the disagreement on the back, and list it in the report.
 
 ## Worked example: reverse ambiguity
 
@@ -80,6 +85,10 @@ near-twins, consistent terms and units, and coverage of requested requirements.
 Make discriminating conditions visible or use a focused comparison. Inspect new
 card renders when layout, clozes, media or templates could alter the question;
 show requested previews. Mechanical checks cannot establish factual correctness.
+For larger builds (a couple of dozen notes or more), saving the drafts with
+`save_cards` and running `check_cards` before writing is a cheap way to catch
+format errors, leaking siblings and list clozes across the whole batch. Its
+warnings point at cards worth a second look; judge each one rather than obeying it.
 
 Fix a specific defect, then recheck that card and affected neighbours. A blocker
 still unresolved after two correction passes stays out of activation: report it

@@ -3,8 +3,14 @@
 ## Establish scope and origin
 
 Search all decks unless the user restricts them. Search concepts within that scope,
-not every field of every note. AnkiHub priority applies to suitable cards only.
+not every field of every note. A collection can hold several shared decks (a Step
+deck, a subject deck such as an anatomy collection); search every one of them, not
+just the most familiar. AnkiHub priority applies to suitable cards only.
 A linked but irrelevant, ambiguous or contradictory card does not earn selection.
+
+A search that returns exactly its limit has probably been cut off. Page through it
+or narrow it before deciding a requirement is uncovered or choosing among
+candidates, and say so in the record if you stopped early.
 
 Use the installed Anki MCP's actual capabilities. With the AnkiHub add-on active,
 its search extensions may identify linked notes. A documented non-empty-ID search
@@ -39,7 +45,10 @@ An answer appearing somewhere in a note is insufficient evidence of coverage.
 | No suitable match after reasonable searches | Draft the missing retrieval target |
 
 Choose sufficient coverage rather than every related card. Within the same origin
-priority, prefer a clear, focused card and avoid redundant activation. Deduplicate
+priority, prefer a clear, focused card and avoid redundant activation. Compare
+candidates with each other as well as with the user's own cards and new drafts:
+shared decks often hold several near-identical cards for one fact, and activating
+them all adds review time without adding retrieval practice. Deduplicate
 card IDs across requirements. Never unsuspend all cloze siblings merely because
 one is relevant. Note IDs group notes; card IDs identify specific study questions.
 
