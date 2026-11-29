@@ -52,3 +52,16 @@ def test_good_page_is_unchanged_and_none_is_flagged(tmp_path):
 def test_strip_page_number_lines():
     assert strip_page_number_lines("Pharynx\n1042\nnext") == "Pharynx\nnext"
     assert strip_page_number_lines("In 1984 it\n12345\n") == "In 1984 it\n12345\n"
+
+
+def test_function_word_heavy_prose_is_good():
+    para = ("It is in the neck and is a tube of muscle that is open to the nose, the mouth "
+            "and the larynx; it is lined by mucosa and it is supplied by the vagus as well as by C1 to C3. ")
+    assert quality(para * 2) == "good"
+
+
+def test_resegment_keeps_normal_word_gaps():
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((50, 100), "The pharynx is a musculofascial tube", fontsize=11)
+    assert "pharynx is" in resegment_page(page)

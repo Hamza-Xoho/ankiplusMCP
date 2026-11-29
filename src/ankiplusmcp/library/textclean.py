@@ -6,15 +6,17 @@ import re
 _WORD = re.compile(r"[^\W\d_]+")
 _NUMBER_LINE = re.compile(r"^\s*\d{1,4}\s*$")
 _GAP_FACTOR = 0.25
-_SPACED_LIMIT = 0.30
+_SPACED_LIMIT = 0.25
 _MIN_CHARS = 40
 
 
 def spaced_ratio(text: str) -> float:
+    """Share of single-letter alphabetic tokens (other than a, A, I) among
+    alphabetic tokens. Normal prose has almost none; letter-spaced layers many."""
     tokens = _WORD.findall(text)
     if not tokens:
         return 0.0
-    return sum(1 for t in tokens if len(t) <= 2) / len(tokens)
+    return sum(1 for t in tokens if len(t) == 1 and t not in "aAI") / len(tokens)
 
 
 def quality(text: str) -> str:
