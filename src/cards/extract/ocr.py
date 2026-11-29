@@ -8,6 +8,7 @@ Two engines, chosen by `backend()`:
 Both return the same word dicts, so every step after the engine is shared.
 """
 from collections import defaultdict
+import re
 import os
 
 PSM_MODES = [11, 6, 12, 4]
@@ -295,11 +296,19 @@ def continues(above, below):
     if words and (words[-1].lower() in _RUN_ON or above.rstrip().endswith(("-", ",", "/"))):
         return True
     # "Sublingual" / "Gland": a lone head noun finishes the label above unless that label already has one.
+    if words and _norm(words[-1]) in _POSITIONAL and len(words) == 1:
+        return True                     # "Superior" / "Constrictor", "Greater" / "Palatine Foramen"
     tail = below.split()
     if (len(tail) == 1 and _norm(tail[0]) in _HEAD_NOUNS and words
             and _norm(words[-1]) not in _HEAD_NOUNS):
         return True
     return above.isupper() and below.isupper()
+
+
+# A lone positional word on a line ("Superior") is the start of a name that wraps.
+_POSITIONAL = {"superior", "inferior", "middle", "posterior", "anterior", "lateral", "medial", "greater",
+               "lesser", "external", "internal", "common", "deep", "superficial", "left", "right",
+               "ascending", "descending", "transverse", "proximal", "distal", "major", "minor"}
 
 
 # Nouns that end an anatomical name; alone on a line they belong to the label above.
@@ -309,47 +318,13 @@ _HEAD_NOUNS = {"gland", "glands", "duct", "ducts", "nerve", "nerves", "artery", 
                "nodes", "plexus", "ganglion", "canal", "tube", "fascia", "a", "n", "v", "m"}
 
 
-def join_row_fragments(regions, gap_ratio=2.5):
-    """Re-attach a lower-case fragment to the region just left of it on the same row.
-
-    OCR sometimes returns "Stylohyoid" and "ligament" as two regions on one line.
-    Left alone, stacking would hang "ligament" under the label above it, mixing
-    two labels ("Styloid process ligament")."""
-    out = [dict(r) for r in sorted(regions, key=lambda r: (r["left"], r["top"]))]
-    joined = True
-    while joined:
-        joined = False
-        for r in out:
-            if not r["text"].lstrip()[:1].islower():
-                continue
-            for m in out:
-                if m is r:
-                    continue
-                overlap = min(m["top"] + m["height"], r["top"] + r["height"]) - max(m["top"], r["top"])
-                gap = r["left"] - (m["left"] + m["width"])
-                if (overlap >= 0.5 * min(m["height"], r["height"])
-                        and -0.5 * r["height"] <= gap <= gap_ratio * max(m["height"], r["height"])):
-                    right = max(m["left"] + m["width"], r["left"] + r["width"])
-                    bottom = max(m["top"] + m["height"], r["top"] + r["height"])
-                    m["top"] = min(m["top"], r["top"])
-                    m["width"], m["height"] = right - m["left"], bottom - m["top"]
-                    m["text"] += " " + r["text"]
-                    m["conf"] = min(m["conf"], r["conf"])
-                    out.remove(r)
-                    joined = True
-                    break
-            if joined:
-                break
-    return out
-
-
 def garbled(text):
     """True when a word's letter case flips inside it the way OCR misreads stylised titles.
 
     Real labels are lower, Title or UPPER case words, plus short abbreviations
     (mRNA, IgA). Words such as "pOSteTTOT", "TIee" or "VIewS" are misreads."""
     import re
-    if any(not (len(w) <= 4 or w.islower() or w.isupper() or w.istitle())
+    if any(not (len(w) <= 4 or w.islower() or w.isupper() or _MIXED_CASE_OK.fullmatch(w))
            for w in re.findall(r"[A-Za-z]+", text)):
         return True
     # Latin letters mixed with another script inside one word ("TபԻนlar") are a misread.
@@ -358,6 +333,10 @@ def garbled(text):
             return True
     return False
 
+
+# Mixed case that real terms use: Title, CamelCase names (McDonald, DiGeorge) and
+# acronyms with short lower-case affixes (ATPase, DNase, tRNAs, miRNA, snRNPs).
+_MIXED_CASE_OK = re.compile(r"(?:[A-Z][a-z]+)+|[a-z]{0,3}[A-Z]{2,}[a-z]{0,3}s?|[A-Z][a-z]{0,2}[A-Z]{2,}[a-z]{0,3}s?")
 
 GARBLED_BELOW = 90   # a case-scrambled region under this confidence is dropped, not offered as a label
 
@@ -455,7 +434,7 @@ def extract(path, min_conf=20, min_len=2, pad=0.004, group=True):
         })
     regions = [r for r in regions if _looks_like_label(r)
                and not (r["conf"] < GARBLED_BELOW and garbled(r["text"]))]
-    regions = merge_stacked_lines(join_row_fragments(regions))
+    regions = merge_stacked_lines(regions)
     regions.sort(key=lambda r: (r["top"], r["left"]))
 
     # group repeated labels so every instance shares one cloze index

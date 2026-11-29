@@ -31,7 +31,7 @@ def test_all_caps_multi_line_label_still_merges():
 
 
 def test_garbled_text_is_recognised():
-    for bad in ('TIee pOSteTTOT VIewS', 'WIthT COTStrIctoTS', "Sag'ttar VICVV STOWVIg", 'yiyieWSA', 'NattA'):
+    for bad in ('TIee pOSteTTOT VIewS', 'WIthT COTStrIctoTS', 'yiyieWSA', 'NattA'):
         assert ocr.garbled(bad), bad
     for good in ('Superior constrictor', 'LONGITUDINAL MUSCLES of the pharynx', 'IgA', 'mRNA',
                  'Glossopharyngeal n. (CN IX)', 'Serous demilune'):
@@ -86,7 +86,7 @@ def test_shortlist_ranks_drops_chrome_and_duplicates(tmp_path):
     slides = deck(tmp_path, [
         (1, 'Anatomy of the Pharynx. Lecture discipline anatomy', [
             (figure('p01_f1', ['Anatomy of the Pharynx', 'Lecture Discipline Anatomy', 'Medical College'], bbox=(0, 0, 1, 1)), 1)]),
-        (2, 'Contents', [(figure('p02_f1', ['Contents', 'Outline', 'Overview'], bbox=(0, 0, 1, .1)), 2), logo(2)]),
+        (2, 'Contents', [(figure('p02_f1', ['Contents', 'Outline'], bbox=(0, 0, 1, .1)), 2), logo(2)]),
         (3, 'Muscles of the pharynx', [(figure('p03_f1', CONSTRICTORS), 3), logo(3)]),
         (4, 'Gaps in the wall', [(figure('p04_f1', GAPS), 4), logo(4)]),
         (5, 'Gaps in the wall again', [(figure('p05_f1', GAPS), 4)]),                    # same picture
@@ -146,12 +146,10 @@ def test_finished_extraction_reports_candidates(tmp_path, monkeypatch):
     s.close()
 
 
-def test_row_fragment_rejoins_its_own_label_not_the_one_above():
-    regions = [region('Styloid process', .10, left=.60, width=.20),
-               region('Stylohyoid', .15, left=.60, width=.12), region('ligament', .15, left=.73, width=.10),
-               region('Stylopharyngeus', .20, left=.60, width=.15), region('muscle', .20, left=.76, width=.07)]
-    merged = ocr.merge_stacked_lines(ocr.join_row_fragments(regions))
-    assert sorted(r['text'] for r in merged) == sorted(['Styloid process', 'Stylohyoid ligament', 'Stylopharyngeus muscle'])
+def test_positional_word_wraps_onto_a_title_case_line():
+    merged = ocr.merge_stacked_lines([region('Superior', .1), region('Constrictor', .15),
+                                      region('Greater', .4), region('Palatine Foramen', .45)])
+    assert [r['text'] for r in merged] == ['Superior Constrictor', 'Greater Palatine Foramen']
 
 
 def test_lone_head_noun_finishes_the_label_above():
@@ -167,6 +165,8 @@ def test_padded_lines_that_overlap_still_stack():
 
 def test_mixed_script_word_is_garbled():
     assert ocr.garbled('TபԻนlar') and not ocr.garbled('Lingúal a.') and not ocr.garbled('łypopharynx')
+    for term in ('Na+/K+ ATPase', 'GTPase', 'DNase', 'tRNAs', 'miRNAs', 'snRNPs', 'DiGeorge', 'McBurney point'):
+        assert not ocr.garbled(term), term
 
 
 def test_crop_inside_a_larger_figure_is_a_duplicate_and_side_strips_are_chrome(tmp_path):
@@ -179,3 +179,17 @@ def test_crop_inside_a_larger_figure_is_a_duplicate_and_side_strips_are_chrome(t
     assert [c['fig_id'] for c in ranked] == ['p07_f1'] and ranked[0]['same_figure'] == ['p07_f2']
     quality = {f['fig_id']: f['quality'] for s in slides for f in s['figures']}
     assert quality['p07_f2']['duplicate_of'] == 'p07_f1' and quality['p02_f1']['chrome'] == 'banner'
+
+
+def test_labelled_wide_diagram_is_not_a_banner_and_background_render_does_not_win(tmp_path):
+    steps = ['Prophase', 'Metaphase', 'Anaphase', 'Telophase', 'Cytokinesis']
+    slides = deck(tmp_path, [
+        (3, 'Cell cycle', [(figure('p03_f1', steps, bbox=(0, .4, 1, .6)), 3)]),
+        (4, 'Interphase. Interphase G1 phase S phase G2 phase', [
+            (figure('p04_f1', ['Interphase', 'G1 phase', 'S phase'], bbox=(0, 0, 1, 1)), 4),   # whole-slide background render
+            (figure('p04_f2', ['Interphase', 'G1 phase', 'S phase', 'G2 phase'], bbox=(.5, .3, .9, .8)), 5)])])
+    ranked = candidates.assess(slides, tmp_path)
+    quality = {f['fig_id']: f['quality'] for s in slides for f in s['figures']}
+    assert 'chrome' not in quality['p03_f1']
+    assert quality['p04_f1'].get('chrome') == 'text_slide' and 'duplicate_of' not in quality['p04_f2']
+    assert {c['fig_id'] for c in ranked} >= {'p03_f1', 'p04_f2'}

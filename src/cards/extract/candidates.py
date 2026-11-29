@@ -61,7 +61,7 @@ def _chrome(figure, slide, clean, seen_on):
     width, height = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
     if seen_on >= 3 and len(clean) < MIN_CLEAN_LABELS:
         return 'logo'                    # one small picture repeated across the deck
-    if (width / height >= 4 and height < .25) or (width < .25 and height > .8 and len(clean) < MIN_CLEAN_LABELS):
+    if len(clean) < MIN_CLEAN_LABELS and ((width / height >= 4 and height < .25) or (width < .25 and height > .8)):
         return 'banner'                  # title bar, or a side strip on divider slides'
     if clean and sum(len(l.split()) for l in clean) / len(clean) > 6:
         return 'text_slide'              # "labels" that are sentences: OCR is reading a text box
@@ -97,39 +97,55 @@ def assess(slides, source_dir):
         la, lb = {_key(t) for t in labels[a]}, {_key(t) for t in labels[b]}
         return min(len(la), len(lb)) >= MIN_CLEAN_LABELS and len(la & lb) / len(la | lb) >= SAME_LABELS
 
-    def inside(a, b):
-        """Figure a is a crop of the larger figure b on the same slide, sharing labels."""
+    def crop(a, b):
+        """Figures a and b sit one inside the other on the same slide and share most labels."""
         fa, fb = figure_of[a], figure_of[b]
         if slide_of[a] != slide_of[b] or not (fa.get('bbox') and fb.get('bbox')): return False
-        (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = fa['bbox'], fb['bbox']
-        contained = ax0 >= bx0 - .02 and ay0 >= by0 - .02 and ax1 <= bx1 + .02 and ay1 <= by1 + .02
+        def within(x, y):
+            return x[0] >= y[0] - .02 and x[1] >= y[1] - .02 and x[2] <= y[2] + .02 and x[3] <= y[3] + .02
+        if not (within(fa['bbox'], fb['bbox']) or within(fb['bbox'], fa['bbox'])): return False
         la, lb = set(_words(' '.join(labels[a]))), set(_words(' '.join(labels[b])))
-        return contained and (ax1 - ax0) * (ay1 - ay0) < (bx1 - bx0) * (by1 - by0) and bool(la) and len(la & lb) >= .5 * len(la)
+        small = min(la, lb, key=len)
+        return bool(small) and len(la & lb) >= .5 * len(small)
+
+    def area(ident):
+        x0, y0, x1, y1 = figure_of[ident].get('bbox') or (0, 0, 1, 1)
+        return (x1 - x0) * (y1 - y0)
 
     figure_of = {f['fig_id']: f for _, f in figures}
     slide_of = {f['fig_id']: s['n'] for s, f in figures}
+    order = {f['fig_id']: i for i, (_, f) in enumerate(figures)}
     pairs = {f['fig_id']: [g['fig_id'] for _, g in figures if g is not f and same(f['fig_id'], g['fig_id'])]
              for _, f in figures}
-    first, candidates = {}, []
+    crops = {i: [o for o in figure_of if o != i and crop(i, o)] for i in figure_of}
+    chrome = {}
+    for slide, figure in figures:
+        ident = figure['fig_id']
+        seen_on = len({slide['n'], *(slide_of[o] for o in pairs[ident])})
+        chrome[ident] = _chrome(figure, slide, labels[ident], seen_on)
+
+    def keeps_over(o, i):
+        """Of two copies, keep the one with more clean labels, then the tighter crop, then the earlier."""
+        return (-len(labels[o]), area(o), order[o]) < (-len(labels[i]), area(i), order[i])
+
+    candidates = []
     for slide, figure in figures:
         ident = figure['fig_id']
         clean = labels[ident]
         regions = [r for r in figure.get('ocr_labels') or [] if isinstance(r, dict)]
-        seen_on = len({slide['n'], *(slide_of[o] for o in pairs[ident])})
         quality = {'clean_labels': len(clean),
-                   'suspect_labels': [r.get('text', '') for r in regions if label_issue(r)]}
-        chrome = _chrome(figure, slide, clean, seen_on)
-        original = next((o for o in pairs[ident] if o in first), None) or \
-            next((o for o in figure_of if o != ident and inside(ident, o)), None)
-        if chrome: quality['chrome'] = chrome
+                   'suspect_labels': [r.get('text', '') for r in regions if label_issue(r)][:10]}
+        # A copy of page chrome is not an original; a chrome figure is never anyone's original.
+        original = next((o for o in pairs[ident] if order[o] < order[ident] and not chrome[o]), None) or \
+            next((o for o in crops[ident] if not chrome[o] and keeps_over(o, ident)), None)
+        if chrome[ident]: quality['chrome'] = chrome[ident]
         elif original: quality['duplicate_of'] = original
-        first.setdefault(ident, True)
         figure['quality'] = quality
-        if chrome or original or len(clean) < MIN_CLEAN_LABELS: continue
+        if chrome[ident] or original or len(clean) < MIN_CLEAN_LABELS: continue
+        same_figure = list(dict.fromkeys(pairs[ident] + crops[ident]))
         candidates.append({'fig_id': ident, 'slide': slide['n'], 'title': slide.get('title', ''),
                            'clean_labels': len(clean), 'labels': clean[:15],
-                           **({'same_figure': same_figure} if (same_figure := list(dict.fromkeys(pairs[ident] + [
-                               o for o in figure_of if o != ident and inside(o, ident)]))) else {})})
+                           **({'same_figure': same_figure} if same_figure else {})})
     candidates.sort(key=lambda c: (-c['clean_labels'], c['slide']))
     for rank, candidate in enumerate(candidates, 1):
         candidate['rank'] = rank
