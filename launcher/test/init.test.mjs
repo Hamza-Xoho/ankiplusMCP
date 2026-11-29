@@ -50,9 +50,10 @@ test('project scope writes the entry, keeps other servers and backs up', () => {
 
 test('source root with spaces is one array element', () => {
   const p = project(OTHER);
-  init(p, ['--yes', '--source-root', '/tmp/My Drive/Lectures', '--profile', 'coldrecall']);
+  const lectures = join(tempDir(), 'My Drive', 'Lectures'); mkdirSync(lectures, { recursive: true });
+  init(p, ['--yes', '--source-root', lectures, '--profile', 'coldrecall']);
   const args = read(p.file).mcpServers.ankiplusmcp.args;
-  assert.equal(args[args.indexOf('--source-root') + 1], '/tmp/My Drive/Lectures');
+  assert.equal(args[args.indexOf('--source-root') + 1], lectures);
   assert.equal(args[args.indexOf('--profile') + 1], 'coldrecall');
 });
 
@@ -78,9 +79,22 @@ test('existing different entry is refused without force', () => {
 test('an entry an earlier init wrote is updated without --force', () => {
   const p = project(OTHER);
   assert.equal(init(p, ['--yes']).status, 0);
-  const r = init(p, ['--yes', '--source-root', '/lectures']);
+  const lectures = tempDir();
+  const r = init(p, ['--yes', '--source-root', lectures]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(read(p.file).mcpServers.ankiplusmcp.args, ['serve', '--source-root', '/lectures']);
+  assert.deepEqual(read(p.file).mcpServers.ankiplusmcp.args, ['serve', '--source-root', lectures]);
+});
+
+test('a source root that is not a folder is refused, with a hint about doubled quotes', () => {
+  const p = project(OTHER);
+  const before = readFileSync(p.file, 'utf8');
+  const lectures = tempDir();
+  const r = init(p, ['--yes', '--source-root', `'${lectures}'`]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /is not a folder/);
+  assert.match(r.stderr, /quote marks/);
+  assert.equal(readFileSync(p.file, 'utf8'), before);
+  assert.equal(existsSync(runtimeIn(p.home)), false);
 });
 
 test('a failed install changes no host config', () => {
@@ -106,6 +120,7 @@ test('claude desktop gets an absolute command, never a bare npx', () => {
   const home = tempDir();
   const config = process.platform === 'darwin' ? join(home, 'Library', 'Application Support', 'Claude') : join(home, '.config', 'Claude');
   mkdirSync(config, { recursive: true });
+  mkdirSync(join(home, 'Lectures'));
   const r = runCli(['init', '--host', 'claude-desktop', '--yes', '--no-warmup', '--source-root', '~/Lectures'], {}, { home, cwd: home });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const entry = read(join(config, 'claude_desktop_config.json')).mcpServers.ankiplusmcp;
