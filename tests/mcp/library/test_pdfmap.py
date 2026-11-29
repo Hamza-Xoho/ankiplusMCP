@@ -195,3 +195,30 @@ def test_caps_outranks_mixed_case_below_two_larger_sizes(make_book):
     assert got['PHARYNX']['end_page'] == 8  # spans past "Skeletal framework" up to LARYNX
     assert got['Part Two']['level'] < got['PHARYNX']['level'] and got['Neck']['level'] < got['PHARYNX']['level']
     assert got['Neck']['end_page'] == 10 and got['Thorax region']['end_page'] == 40
+
+
+def test_chapter_local_running_header_is_not_a_heading(make_book):
+    # "Head and Neck" heads every other page of a 40-page chapter in a 300-page book: under 30% of
+    # the book, but clearly a running header. It must not cut PHARYNX short.
+    dh = {n: ('Head and Neck', 18) for n in range(200, 240, 2)}
+    dh[201] = ('PHARYNX', 22)
+    dh[213] = ('LARYNX', 22)
+    doc = make_book(pages=300, drawn_headings=dh)
+    got = {h['title']: h for h in detect_headings(doc, range(1, 301))}
+    assert 'Head and Neck' not in got
+    assert got['PHARYNX']['end_page'] == 212
+
+
+def test_a_heading_used_once_per_section_is_kept(make_book):
+    dh = {n: ('Clinical Notes', 18) for n in range(5, 120, 15)}
+    doc = make_book(pages=120, drawn_headings=dh)
+    assert len(detect_headings(doc, range(1, 121))) == len(dh)
+
+
+def test_figure_label_noise_is_junk():
+    from ankiplusmcp.library.pdfmap import _junk
+    for t in ['IIĉ', 'ƋƌInferior part of', 'Lymphatic and venǾus drainage', 'part of the bre st i ƙo axilla',
+              'Cervical-{x', 'joint)', "lt':ǿȀȁf='Ȃ--Vertebral artery"]:
+        assert _junk(t), t
+    for t in ['PHARYNX', 'Skeletal framework', '(Trigeminal nerve) [V2] [V3]', 'Muscles of the wall']:
+        assert not _junk(t), t

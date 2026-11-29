@@ -24,6 +24,12 @@ _WORD3 = re.compile(r"[^\W\d_]{3,}")
 _PUNCT_RUN = re.compile(r"(?:[^\w\s]|_){3,}")
 _LEADER = re.compile(r"^[\s.·…_\-]{3,}")
 _MIN_LETTER_SHARE = 0.6
+# Latin Extended-A/B and IPA letters: in an English textbook heading these are figure-label noise.
+_ODD_LETTERS = re.compile(r"[\u0100-\u02af]")
+_ODD_PUNCT = re.compile(r"[{}\\]")
+# A line repeated on this many pages inside any window this wide is a running header.
+_RUNNING_WINDOW = 12
+_RUNNING_HITS = 4
 
 
 def clean_title(text: str) -> str:
@@ -38,7 +44,26 @@ def _junk(title: str) -> bool:
         return True
     letters = sum(1 for c in chars if c.isalpha())
     return (letters < _MIN_LETTER_SHARE * len(chars) or not _WORD3.search(title)
-            or bool(_PUNCT_RUN.search(title)) or bool(_LEADER.match(title)))
+            or bool(_PUNCT_RUN.search(title)) or bool(_LEADER.match(title))
+            or bool(_ODD_LETTERS.search(title)) or bool(_ODD_PUNCT.search(title)) or title[0].islower())
+
+
+def _running_keys(cand: list[tuple[int, str, float]]) -> set[str]:
+    """Lines that repeat on several pages close together: chapter running headers, even when the
+    chapter is a small share of the book."""
+    pages: dict[str, list[int]] = {}
+    for n, text, _ in cand:
+        pages.setdefault(_key(text), []).append(n)
+    running = set()
+    for k, ns in pages.items():
+        ns = sorted(set(ns))
+        if any(ns[i + _RUNNING_HITS - 1] - ns[i] < _RUNNING_WINDOW for i in range(len(ns) - _RUNNING_HITS + 1)):
+            running.add(k)
+    return running
+
+
+def _key(text: str) -> str:
+    return re.sub(r"\d+", "", text).strip().lower()
 
 
 def _all_caps(title: str) -> bool:
@@ -114,9 +139,12 @@ def detect_headings(doc, pages: range, texts: dict[int, str] | None = None) -> l
         seen: dict[str, set[int]] = {}
         for n, text, _ in cand:
             if n in sample:
-                seen.setdefault(re.sub(r"\d+", "", text).strip().lower(), set()).add(n)
+                seen.setdefault(_key(text), set()).add(n)
         running = {k for k, v in seen.items() if len(v) / len(sample) >= _RUNNING_SHARE}
-        cand = [c for c in cand if re.sub(r"\d+", "", c[1]).strip().lower() not in running]
+    else:
+        running = set()
+    running |= _running_keys(cand)
+    cand = [c for c in cand if _key(c[1]) not in running]
     # Sizes are already rounded to 0.5 pt. At the same size an ALL-CAPS line is the more major heading
     # (PHARYNX above "Skeletal framework"). At most 3 detected levels.
     keyed = [(n, t, (s, _all_caps(t))) for n, t, s in cand]
