@@ -12,7 +12,7 @@ def repo(tmp_path):
     def git(*args):
         subprocess.run(['git', *args], cwd=tmp_path, check=True, capture_output=True)
     git('init', '-q', '-b', 'main')
-    git('config', 'user.email', 't@example.test'); git('config', 'user.name', 't')
+    git('config', 'user.email', 'noreply@anthropic.com'); git('config', 'user.name', 't')
     (tmp_path/'package.json').write_text(json.dumps({'name': 'x', 'version': '0.3.1'}, indent=2) + '\n')
     (tmp_path/'mcpb').mkdir()
     (tmp_path/'mcpb'/'manifest.json').write_text('{\n  "manifest_version": "0.4",\n  "version": "0.3.1"\n}\n')

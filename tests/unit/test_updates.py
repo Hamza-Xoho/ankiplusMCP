@@ -40,7 +40,7 @@ def test_detects_what_kind_of_install_this_is(tmp_path):
 
 
 def test_data_dir_matches_the_launcher():
-    assert updates.data_dir({}, 'darwin', '/Users/s') == Path('/Users/s/Library/Application Support/ankiplusmcp')
+    assert updates.data_dir({}, 'darwin', '/Users/user') == Path('/Users/user/Library/Application Support/ankiplusmcp')
     assert updates.data_dir({'XDG_DATA_HOME': '/x'}, 'linux', '/h') == Path('/x/ankiplusmcp')
     assert updates.data_dir({'LOCALAPPDATA': 'C:/L'}, 'win32', '/h') == Path('C:/L/ankiplusmcp')
 
