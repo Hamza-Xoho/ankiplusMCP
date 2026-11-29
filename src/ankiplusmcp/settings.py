@@ -1,5 +1,6 @@
 """Launch-time defaults: where workspaces live, which directories may be read, and the card profile."""
 from dataclasses import dataclass, replace
+import json
 import os
 from pathlib import Path
 import tomllib
@@ -7,6 +8,8 @@ import platformdirs
 
 APP = 'ankiplusmcp'
 SOURCE_ROOTS_ENV = 'ANKIPLUS_SOURCE_ROOTS'
+BOOKS_ENV = 'ANKIPLUS_BOOKS_FOLDERS'
+LIBRARY_ROOT_ENV = 'ANKIPLUS_LIBRARY_ROOT'
 
 
 # Where package managers put command-line tools such as tesseract. Desktop hosts
@@ -126,3 +129,74 @@ def load_browser(browser_flag, config_path, env) -> str:
     except tomllib.TOMLDecodeError as exc:
         raise ValueError(f'Config file {path} is not valid TOML: {exc}') from exc
     return _valid_browser(data['browser'], str(path)) if 'browser' in data else 'auto'
+
+
+def configured_books_folders(flags, env):
+    """Books folders from --books flags (which win) or the environment; empty entries are dropped."""
+    entries = [p for p in (flags or []) if p] or [p for p in env.get(BOOKS_ENV, '').split(os.pathsep) if p]
+    return [Path(p) for p in entries]
+
+
+def merge_roots(configured, books, books_origin='flags'):
+    """Union the books folders into the configured (roots, origin); None when there is nothing at all."""
+    roots, origin = (list(configured[0]), configured[1]) if configured else ([], books_origin)
+    for folder in books:
+        if folder not in roots: roots.append(folder)
+    return (roots, origin) if roots else None
+
+
+def default_library_root() -> Path:
+    return platformdirs.user_data_path(APP) / 'library'
+
+
+def library_settings_path() -> Path:
+    return platformdirs.user_config_path(APP) / 'library-settings.json'
+
+
+STUDY_MODES = ('slides', 'books', 'both')
+CONFLICT_RULES = ('slides', 'book', 'ask')
+PARSERS = ('local', 'llamaparse')
+
+
+@dataclass(frozen=True)
+class LibrarySettings:
+    study_mode: str | None = None
+    conflict_rule: str | None = None
+    current_subjects: tuple[str, ...] = ()
+    parser: str = 'local'
+
+
+def _validated(settings: LibrarySettings) -> LibrarySettings:
+    if settings.study_mode is not None and settings.study_mode not in STUDY_MODES:
+        raise ValueError(f'study_mode must be one of {", ".join(STUDY_MODES)}.')
+    if settings.conflict_rule is not None and settings.conflict_rule not in CONFLICT_RULES:
+        raise ValueError(f'conflict_rule must be one of {", ".join(CONFLICT_RULES)}.')
+    if settings.parser not in PARSERS:
+        raise ValueError(f'parser must be one of {", ".join(PARSERS)}.')
+    subjects = settings.current_subjects
+    if (not isinstance(subjects, (list, tuple)) or len(subjects) > 20
+            or any(not isinstance(x, str) or not x.strip() or len(x) > 60 for x in subjects)):
+        raise ValueError('current_subjects must be at most 20 non-empty names of at most 60 characters.')
+    return replace(settings, current_subjects=tuple(subjects))
+
+
+def load_library_settings(path: Path):
+    """Stored library settings, or None when the file does not exist (setup needed)."""
+    path = Path(path)
+    if not path.is_file(): return None
+    try: data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f'Library settings file {path} is not readable: {exc}') from exc
+    known = {k: data[k] for k in LibrarySettings.__dataclass_fields__ if k in data}
+    return _validated(LibrarySettings(**known))
+
+
+def save_library_settings(path: Path, **changes) -> LibrarySettings:
+    """Merge changes into the stored settings, validate, and write atomically; a refused change writes nothing."""
+    from cards.common.files import atomic_write
+    unknown = sorted(set(changes) - set(LibrarySettings.__dataclass_fields__))
+    if unknown: raise ValueError(f'Unknown library setting {unknown[0]!r}.')
+    updated = _validated(replace(load_library_settings(path) or LibrarySettings(), **changes))
+    data = {k: list(v) if isinstance(v, tuple) else v for k, v in vars(updated).items()}
+    atomic_write(path, json.dumps(data, indent=2, sort_keys=True) + '\n')
+    return updated

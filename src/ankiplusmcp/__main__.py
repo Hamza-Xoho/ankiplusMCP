@@ -20,6 +20,8 @@ def serve(argv):
     parser.add_argument('--profile',default=None,help='Built-in profile: '+', '.join(sorted(settings.PROFILES))+'. Overrides the config file.')
     parser.add_argument('--config',default=None,help='Config TOML with profile, note_type, tag_root, browser. Defaults to ANKIPLUS_CONFIG, then the per-user config directory.')
     parser.add_argument('--browser',default=None,help='Browser for card previews: auto (default), chromium, chrome, or the absolute path of a browser program. Overrides the config file.')
+    parser.add_argument('--books',action='extend',nargs='*',default=None,help='Read-only textbook folder; also readable as a source. Otherwise ANKIPLUS_BOOKS_FOLDERS.')
+    parser.add_argument('--library-root',default=os.environ.get(settings.LIBRARY_ROOT_ENV) or str(settings.default_library_root()),help='Where the textbook library keeps its index.')
     args=parser.parse_args(argv)
     config=Path(args.config) if args.config else None
     try:
@@ -28,8 +30,11 @@ def serve(argv):
     except ValueError as exc: parser.error(str(exc))
     logging.basicConfig(level=logging.WARNING)
     service=Service(args.workspace_root,None,profile,browser)
-    configured=settings.configured_source_roots(args.source_root,os.environ)
-    if configured: service.store.set_source_roots(*configured)
+    books=settings.configured_books_folders(args.books,os.environ)
+    books_origin='flags' if any(args.books or []) else 'env'
+    library_root=Path(args.library_root)  # handed to Service in a later task
+    merged=settings.merge_roots(settings.configured_source_roots(args.source_root,os.environ),books,books_origin)
+    if merged: service.store.set_source_roots(*merged)
     try: create_server(service,update_notice=updates.startup(os.environ)).run(transport='stdio')
     finally: service.close()
     return 0
