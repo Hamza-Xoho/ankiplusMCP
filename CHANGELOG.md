@@ -21,6 +21,42 @@ Claude Desktop extension and the skill zip attached.
 - Companion skill: courses that already use image occlusion get it for labelled
   diagrams by default; a skipped diagram gets a reason in the report.
 
+## 0.3.5 (2026-11-29)
+
+- Claude is pointed at the companion guidance even in setups that drop MCP
+  server instructions (for example a cloud session using a linked computer):
+  `capabilities`, `create_workspace`, `get_workspace` and `list_workspaces`
+  now return a one-line `guidance` hint, and their descriptions say the same.
+
+Merged:
+
+- Carry the companion-guidance pointer in tool results (#9)
+
+## 0.3.4 (2026-11-29)
+
+- `check_cards` warns about cloze answers that a card gives away (`LEAK`, for
+  example a visible "thyropharyngeus" next to a hidden "thyroid") and clozes
+  that cram in a list of three or more items (`LIST`).
+- The companion skill suggests `save_cards` plus `check_cards` on larger builds,
+  and covers lecture-vs-AnKing conflicts, paging searches that hit their limit,
+  searching every shared deck, and avoiding near-duplicate activation.
+
+Merged:
+
+- check_cards: warn on leaking sibling clozes and list clozes (#8)
+
+## 0.3.3 (2026-11-29)
+
+- The companion skill gives each lecture its own deck when the usual deck path
+  can't be created, and tells you where to drag it, instead of mixing lectures
+  in one deck. It also asks for fewer, fuller steps (fewer repeat fetches, no
+  fallbacks before the main path fails, figures followed to the end) and keeps
+  a coverage record with the build report.
+
+Merged:
+
+- Skill: lecture deck placement, run efficiency and coverage record (#7)
+
 ## 0.3.2 (2026-11-29)
 
 - **Updates are automatic.** Installs made with `init` check for a new
