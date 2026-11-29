@@ -13,6 +13,18 @@ Claude Desktop extension and the skill zip attached.
   and covers lecture-vs-AnKing conflicts, paging searches that hit their limit,
   searching every shared deck, and avoiding near-duplicate activation.
 
+## 0.3.3 (2026-11-29)
+
+- The companion skill gives each lecture its own deck when the usual deck path
+  can't be created, and tells you where to drag it, instead of mixing lectures
+  in one deck. It also asks for fewer, fuller steps (fewer repeat fetches, no
+  fallbacks before the main path fails, figures followed to the end) and keeps
+  a coverage record with the build report.
+
+Merged:
+
+- Skill: lecture deck placement, run efficiency and coverage record (#7)
+
 ## 0.3.2 (2026-11-29)
 
 - **Updates are automatic.** Installs made with `init` check for a new
