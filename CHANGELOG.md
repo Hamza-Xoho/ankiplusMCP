@@ -4,6 +4,21 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- **Finished extractions list image-occlusion candidates.** The `extract_source`
+  job result now carries a `figures` summary: counts, and the labelled diagrams
+  ranked by clean OCR labels, with logos, title banners, text slides and
+  repeated figures left out. The full list is `source/occlusion_candidates.json`,
+  and each figure in `list_figures` has a `quality` record.
+- OCR no longer merges a column of separate labels ("Sphenoid bone",
+  "Nasopharyngeal tonsil", ...) into one region, so one mask no longer hides a
+  whole column. Multi-line labels still merge.
+- OCR drops case-scrambled misreads of stylised text ("TIee pOSteTTOT VIewS")
+  and copyright lines. Existing extractions are redone once (cache version 6).
+- Companion skill: courses that already use image occlusion get it for labelled
+  diagrams by default; a skipped diagram gets a reason in the report.
+
 ## 0.3.2 (2026-11-29)
 
 - **Updates are automatic.** Installs made with `init` check for a new

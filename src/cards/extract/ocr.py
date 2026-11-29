@@ -254,7 +254,7 @@ def merge_stacked_lines(regions, gap_ratio=0.8, overlap_frac=0.45):
             same_size = 0.5 <= (r["height"] / lh) <= 2.0
             if (inter / narrow >= overlap_frac
                     and -0.25 * lh <= vgap <= gap_ratio * lh
-                    and same_size):
+                    and same_size and continues(m["text"], r["text"])):
                 bottom = max(m["top"] + m["height"], r["top"] + r["height"])
                 right = max(r1, r2)
                 m["left"] = min(l1, l2)
@@ -274,6 +274,42 @@ def merge_stacked_lines(regions, gap_ratio=0.8, overlap_frac=0.45):
     return out
 
 
+# A line ending in one of these words runs on into the next line of the same label.
+_RUN_ON = {"of", "and", "the", "to", "from", "with", "for", "in", "or", "on", "into", "at", "by"}
+
+
+def continues(above, below):
+    """Whether line `below` continues the label ending with `above`, rather than starting a new one.
+
+    A column of separate labels ("Sphenoid bone" / "Nasopharyngeal tonsil" /
+    "Tubal elevation") is stacked exactly like one multi-line label, and merging
+    it would hide every structure in the column behind one mask. A new label
+    starts with a capital letter; a continuation starts in lower case or with
+    punctuation ("(CN IX)"), or follows a line that plainly runs on ("Pharyngeal
+    branch of" / "[IX]"). ALL-CAPS labels ("SMOOTH" / "ENDOPLASMIC" /
+    "RETICULUM") carry no case signal, so they keep stacking."""
+    first = below.lstrip(" •·▪*–-")[:1]
+    if not first.isalpha() or first.islower():
+        return True
+    words = above.split()
+    if words and (words[-1].lower() in _RUN_ON or above.rstrip().endswith(("-", ",", "/"))):
+        return True
+    return above.isupper() and below.isupper()
+
+
+def garbled(text):
+    """True when a word's letter case flips inside it the way OCR misreads stylised titles.
+
+    Real labels are lower, Title or UPPER case words, plus short abbreviations
+    (mRNA, IgA). Words such as "pOSteTTOT", "TIee" or "VIewS" are misreads."""
+    import re
+    return any(not (len(w) <= 4 or w.islower() or w.isupper() or w.istitle())
+               for w in re.findall(r"[A-Za-z]+", text))
+
+
+GARBLED_BELOW = 90   # a case-scrambled region under this confidence is dropped, not offered as a label
+
+
 def _norm(t):
     return t.lower().strip(" .,:;()")
 
@@ -289,7 +325,7 @@ def _is_junk(text, region_top):
     if _norm(t) in _JUNK_EXACT:
         return True
     # URLs / citation lines, usually along the bottom edge
-    if any(m in low for m in ("http", "www.", ".com", ".org", "/units", "://")):
+    if any(m in low for m in ("http", "www.", ".com", ".org", "/units", "://", "copyright", "©")):
         return True
     if region_top > 0.93 and (len(t) > 14 or "/" in t):
         return True
@@ -365,7 +401,8 @@ def extract(path, min_conf=20, min_len=2, pad=0.004, group=True):
             "width":  round(min(1.0, m["width"] / SW + 2 * pad), 4),
             "height": round(min(1.0, m["height"] / SH + 2 * pad), 4),
         })
-    regions = [r for r in regions if _looks_like_label(r)]
+    regions = [r for r in regions if _looks_like_label(r)
+               and not (r["conf"] < GARBLED_BELOW and garbled(r["text"]))]
     regions = merge_stacked_lines(regions)
     regions.sort(key=lambda r: (r["top"], r["left"]))
 

@@ -11,9 +11,9 @@ from ..common.files import read_json, write_json, write_text
 from ..common.errors import CardsError
 from ..common.output import Result
 from ..common.source_data import source_path, selection
-from . import text_source, objectives, mapgen, summary
+from . import text_source, objectives, mapgen, summary, candidates
 
-CACHE_VERSION = 5
+CACHE_VERSION = 6   # 6: figure quality and occlusion_candidates.json
 
 class ExtractionCancelled(Exception):
     """Raised when `should_cancel` returns true; no `slides.json` is left behind."""
@@ -145,7 +145,7 @@ def extract_source(source: Path, out_dir: Path, slides: str | None = None, *,
     cache = build.path('source/slides.json')
     if cache.is_file():
         old = read_json(cache)
-        if isinstance(old,dict) and (old.get('source_sha256'),old.get('selection'),old.get('cache_version')) == (digest,spec,CACHE_VERSION) and all(build.path('source/'+f['file']).is_file() for s in old['slides'] for f in s['figures']) and build.path('source/map.md').is_file() and build.path('source/objectives.json').is_file() and build.path('source/slides_summary.json').is_file():
+        if isinstance(old,dict) and (old.get('source_sha256'),old.get('selection'),old.get('cache_version')) == (digest,spec,CACHE_VERSION) and all(build.path('source/'+f['file']).is_file() for s in old['slides'] for f in s['figures']) and build.path('source/map.md').is_file() and build.path('source/objectives.json').is_file() and build.path('source/slides_summary.json').is_file() and build.path('source/occlusion_candidates.json').is_file():
             return Extraction(old['slide_count'],0,0,0,False,True,build.path('source/map.md'))
     # Invalidate the manifest before replacing any associated figure crops.
     cache.unlink(missing_ok=True)
@@ -197,7 +197,9 @@ def extract_source(source: Path, out_dir: Path, slides: str | None = None, *,
         figure['ocr_labels'] = found[figure_path]['regions']
         figure['repeated_labels'] = list(found[figure_path]['repeated'])
     figs = [f for s in slides for f in s['figures']]
+    ranked = candidates.assess(slides, build.path('source'))
     objs = objectives.find(slides)
+    write_json(build.path('source/occlusion_candidates.json'),{'candidates':ranked},'cards extract')
     write_json(cache,data,'cards extract')
     write_json(build.path('source/objectives.json'),objs,'cards extract')
     write_json(build.path('source/slides_summary.json'),summary.build(lecture,slides,objs['objectives']),'cards extract')

@@ -61,12 +61,13 @@ class Sources:
                 previous=state.get('source_engine')
                 if previous and self.store.path(workspace,previous+'/source/slides.json').is_file():
                     cached=self.store.read_json(workspace,previous+'/source/slides.json')
-                    required=['map.md','objectives.json','slides_summary.json']+[f['file'] for slide in cached.get('slides',[]) for f in slide.get('figures',[])]
+                    required=['map.md','objectives.json','slides_summary.json','occlusion_candidates.json']+[f['file'] for slide in cached.get('slides',[]) for f in slide.get('figures',[])]
                     if (cached.get('source_sha256')==sha and cached.get('selection')==slides
                             and cached.get('cache_version')==extract.CACHE_VERSION
                             and all(self.store.path(workspace,previous+'/source/'+name).is_file() for name in required)):
                         return {'_committed':True,'cached':True,'slide_count':cached['slide_count'],
-                                'map':previous+'/source/map.md','summary':previous+'/source/slides_summary.json'}
+                                'map':previous+'/source/map.md','summary':previous+'/source/slides_summary.json',
+                                'figures':self._figure_summary(workspace,previous,cached)}
             # 2. No lock: limits, then the slow extraction into a fresh folder.
             if path.suffix=='.pdf':
                 import pymupdf
@@ -111,8 +112,15 @@ class Sources:
                     data = self.store.read_json(workspace,prefix+'/source/slides.json')
                     state['source_engine']=prefix
             finally: clear_marker()
-            return {'_committed':True,'slide_count':data['slide_count'], 'map':prefix+'/source/map.md', 'summary':prefix+'/source/slides_summary.json'}
+            return {'_committed':True,'slide_count':data['slide_count'], 'map':prefix+'/source/map.md', 'summary':prefix+'/source/slides_summary.json',
+                    'figures':self._figure_summary(workspace,prefix,data)}
         return self.jobs.submit(workspace,'extract_source',run)
+
+    def _figure_summary(self, workspace, prefix, data):
+        """Figure counts and the top occlusion candidates, so a finished job puts them in front of the model."""
+        from cards.extract import candidates
+        ranked=self.store.read_json(workspace,prefix+'/source/occlusion_candidates.json')['candidates']
+        return dict(candidates.summary(data['slides'],ranked),candidates=prefix+'/source/occlusion_candidates.json')
 
     def read_source(self, workspace, slides=None, offset=0, limit=12000):
         from cards.source import slice_text
