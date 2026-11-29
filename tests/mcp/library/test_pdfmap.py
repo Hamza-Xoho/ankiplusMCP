@@ -1,0 +1,102 @@
+from ankiplusmcp.library.pdfmap import (
+    bookmark_headings, build_headings, captions, chapters, detect_headings,
+    page_map, pdf_page_for, printed_page, sparse,
+)
+from ankiplusmcp.library.textclean import page_text
+
+
+def test_bookmarks_give_headings_with_end_pages(make_book):
+    doc = make_book(pages=30, toc=[[1, 'Head and neck', 3], [2, 'Pharynx', 10], [1, 'Thorax', 20]])
+    h = build_headings(doc)
+    assert [(x['title'], x['pdf_page'], x['end_page'], x['level']) for x in h] == [
+        ('Head and neck', 3, 19, 1), ('Pharynx', 10, 19, 2), ('Thorax', 20, 30, 1)]
+    assert [x['id'] for x in h] == ['h0', 'h1', 'h2']
+    assert all(x['source'] == 'bookmark' for x in h)
+
+
+def test_invalid_bookmark_pages_are_dropped(make_book):
+    doc = make_book(pages=5, toc=[[1, 'A', 1], [1, 'B', 3]])
+    doc.set_toc([[1, 'A', 1], [1, 'B', 3]])
+    assert [x['title'] for x in bookmark_headings(doc)] == ['A', 'B']
+
+
+def test_sparse_bookmarks_are_filled_from_font_sizes(make_book):
+    doc = make_book(pages=60, toc=[[1, 'Head and neck', 1]],
+                    drawn_headings={5: ('Pharynx', 20), 9: ('Larynx', 20), 12: ('Muscles', 16)})
+    assert sparse(doc, doc.get_toc(simple=True))
+    h = build_headings(doc)
+    titles = [(x['title'], x['level'], x['source']) for x in h]
+    assert ('Pharynx', 2, 'detected') in titles and ('Muscles', 3, 'detected') in titles
+    assert [x['pdf_page'] for x in h] == sorted(x['pdf_page'] for x in h)
+    assert [x['id'] for x in h] == [f'h{i}' for i in range(len(h))]
+
+
+def test_running_headers_are_not_headings(make_book):
+    dh = {n: ('Anatomy Review', 18) for n in range(1, 41)}
+    dh[7] = ('Real Heading', 20)
+    doc = make_book(pages=40, drawn_headings=dh)
+    got = detect_headings(doc, range(1, 41))
+    assert [x['title'] for x in got] == ['Real Heading']
+
+
+def test_detect_uses_texts_to_skip_blank_pages(make_book):
+    doc = make_book(pages=30, drawn_headings={4: ('Heading', 20)})
+    texts = {n: page_text(doc[n - 1])[0] for n in range(1, 31)}
+    assert [x['title'] for x in detect_headings(doc, range(1, 31), texts)] == ['Heading']
+
+
+def test_printed_page_mapping_from_footer_digits(make_book):
+    doc = make_book(pages=40, printed_offset=28, printed_from=5)
+    m = page_map(doc)
+    assert printed_page(m, 30) == 2 and pdf_page_for(m, 2) == 30 and printed_page(m, 2) is None
+    assert m == [{'pdf_start': 29, 'pdf_end': 40, 'offset': 28}]
+
+
+def test_page_map_splits_where_offset_changes(make_book):
+    doc = make_book(pages=20, printed_offset=2)
+    # second half renumbered: offset 5 from page 11
+    for n in range(11, 21):
+        p = doc[n - 1]
+        for b in p.get_text('blocks'):
+            if b[1] > 800:
+                p.add_redact_annot(pymupdf_rect(b))
+        p.apply_redactions()
+        p.insert_text((290, 815), str(n - 5), fontsize=10, fontname='helv')
+    m = page_map(doc)
+    assert [x['offset'] for x in m] == [2, 5]
+    assert printed_page(m, 5) == 3 and printed_page(m, 15) == 10
+
+
+def pymupdf_rect(b):
+    import pymupdf
+    return pymupdf.Rect(b[:4])
+
+
+def test_page_map_uses_numeric_labels(make_book):
+    doc = make_book(pages=12)
+    doc.set_page_labels([{'startpage': 0, 'prefix': '', 'style': 'D', 'firstpagenum': 7}])
+    m = page_map(doc)
+    assert printed_page(m, 1) == 7 and pdf_page_for(m, 19) is None and pdf_page_for(m, 9) == 3
+
+
+def test_page_map_empty_without_numbers(make_book):
+    assert page_map(make_book(pages=10)) == []
+
+
+def test_captions_and_chunked_chapters(make_book):
+    doc = make_book(pages=300, captions={44: 'Fig. 8.12 The pharyngeal constrictors',
+                                         50: 'Figure 8.12 duplicate later'})
+    texts = {n: page_text(doc[n - 1])[0] for n in (43, 44, 50)}
+    caps = captions(doc, texts)
+    assert caps == [{'label': '8.12', 'text': 'The pharyngeal constrictors', 'pdf_page': 44}]
+    ch = chapters(build_headings(doc), 300)
+    assert len(ch) == 6 and ch[0] == {'n': 1, 'title': 'Pages 1–50', 'pdf_start': 1, 'pdf_end': 50}
+    assert ch[-1]['pdf_end'] == 300
+
+
+def test_long_level_one_span_is_split_and_short_ones_kept(make_book):
+    doc = make_book(pages=300, toc=[[1, 'Short', 1], [1, 'Long', 11]])
+    ch = chapters(build_headings(doc), 300)
+    assert ch[0] == {'n': 1, 'title': 'Short', 'pdf_start': 1, 'pdf_end': 10}
+    assert ch[1]['title'].startswith('Long (pages 11–') and ch[-1]['pdf_end'] == 300
+    assert [c['n'] for c in ch] == list(range(1, len(ch) + 1))
