@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## Unreleased
+## 0.3.6 (2026-11-29)
 
 - **Finished extractions list image-occlusion candidates.** The `extract_source`
   job result now carries a `figures` summary: counts, and the labelled diagrams
@@ -20,6 +20,10 @@ Claude Desktop extension and the skill zip attached.
   (empty Header, Back Extra and Comments), which the Anki MCP requires.
 - Companion skill: courses that already use image occlusion get it for labelled
   diagrams by default; a skipped diagram gets a reason in the report.
+
+Merged:
+
+- Rank image-occlusion candidates and clean up OCR figure labels (#10)
 
 ## 0.3.5 (2026-11-29)
 

@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "ankiplusmcp",
   "display_name": "AnkiPlus",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Turn lecture PDFs and notes into Anki cards you can preview and check before they reach Anki.",
   "long_description": "AnkiPlus gives Claude tools to read lecture PDFs, find diagrams, read their labels, build image occlusions, check card formatting and show front/back previews. Claude drafts the cards; you approve them.\n\nAnkiPlus only reads the folders you choose and never changes your lecture files. It does not connect to Anki itself: add an Anki MCP (such as the AnkiMCP add-on) so Claude can search your collection and add the cards you approve. Setup guide: https://github.com/Hamza-Xoho/ankiplusMCP#readme",
   "author": {
