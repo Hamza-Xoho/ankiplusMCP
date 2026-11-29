@@ -1,19 +1,37 @@
 name: Release
 
-# Push a tag such as v0.3.1 (matching package.json and pyproject.toml) to
-# publish a GitHub Release with everything a student installs from.
+# Merging to main is all a release takes. When the merged changes reach
+# students (server, launcher, skill or packaging, see scripts/release.py), this
+# bumps the version, writes the changelog section, commits and tags it, and
+# publishes a GitHub Release with everything a student installs from. Installs
+# made with `init` then update themselves. Run it by hand (Actions, Release,
+# Run workflow) to force a patch, minor or major release.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main # the newest main, so a queued run includes the release commit before it
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
@@ -21,13 +39,28 @@ jobs:
         with:
           node-version: "22"
       - uses: astral-sh/setup-uv@v5
-      - name: Tag matches the release metadata
+      - name: Decide the version
+        id: plan
         run: |
+          version="$(python scripts/release.py plan --bump "${{ inputs.bump || 'auto' }}")"
+          if [ -z "$version" ]; then echo "Nothing that reaches students changed since the last release."; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Bump, commit and tag
+        if: steps.plan.outputs.version != ''
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          python scripts/release.py bump "$VERSION"
+          uv lock
           python scripts/check_versions.py
-          version="$(node -p "require('./package.json').version")"
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "release: v$VERSION"
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Build wheel, npm package, Desktop extension and skill zip
+        if: steps.plan.outputs.version != ''
         run: |
           python -m pip install --upgrade pip build
           python -m pip install -e .
@@ -35,13 +68,15 @@ jobs:
           npm pack --pack-destination dist
           python scripts/build_release_assets.py --out dist
       - name: Release notes from CHANGELOG.md
+        if: steps.plan.outputs.version != ''
         run: |
           awk -v v="$VERSION" '$0 ~ "^## " { if (found) exit; found = index($0, v) > 0; next } found' CHANGELOG.md > notes.md
           test -s notes.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
       - name: Publish the release
+        if: steps.plan.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --title "AnkiPlus $VERSION" --notes-file notes.md \
+          gh release create "v$VERSION" --title "AnkiPlus $VERSION" --notes-file notes.md --latest \
             dist/ankiplusmcp-$VERSION.mcpb dist/ankiplusmcp-skill.zip \
             dist/ankiplusmcp-$VERSION-py3-none-any.whl dist/ankiplusmcp-$VERSION.tgz

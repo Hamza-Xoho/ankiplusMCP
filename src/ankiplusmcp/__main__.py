@@ -7,12 +7,13 @@ from pathlib import Path
 import sys
 from . import settings
 
-COMMANDS = ('serve', 'doctor', 'setup')
+COMMANDS = ('serve', 'doctor', 'setup', 'update')
 
 
 def serve(argv):
     from .service import Service
     from .server import create_server
+    from . import updates
     parser=argparse.ArgumentParser(prog='ankiplusmcp serve',description='AnkiPlus mechanical helper MCP (stdio). Configure the official Anki MCP separately in the host.')
     parser.add_argument('--workspace-root',default=os.environ.get('ANKIPLUS_WORKSPACE_ROOT') or str(settings.default_workspace_root()))
     parser.add_argument('--source-root',action='extend',nargs='+',default=None,help='Allowed readable source directory; give several after one flag or repeat the flag. Otherwise ANKIPLUS_SOURCE_ROOTS, then folders the client offers, then a safe working directory.')
@@ -29,7 +30,7 @@ def serve(argv):
     service=Service(args.workspace_root,None,profile,browser)
     configured=settings.configured_source_roots(args.source_root,os.environ)
     if configured: service.store.set_source_roots(*configured)
-    try: create_server(service).run(transport='stdio')
+    try: create_server(service,update_notice=updates.startup(os.environ)).run(transport='stdio')
     finally: service.close()
     return 0
 
@@ -43,6 +44,9 @@ def main(argv=None):
     command=argv.pop(0) if argv and argv[0] in COMMANDS else 'serve'
     settings.extend_tool_path(os.environ)
     if command=='serve': return serve(argv)
+    if command=='update':
+        from . import updates
+        return updates.update_main(argv)
     from . import doctor
     return doctor.doctor_main(argv) if command=='doctor' else doctor.setup_main(argv)
 

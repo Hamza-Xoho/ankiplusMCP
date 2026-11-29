@@ -44,12 +44,14 @@ Install [Node.js](https://nodejs.org/) 18+ and
 [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
 
 ```sh
-npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 init --host claude-code --source-root ~/Lectures
+npx -y github:Hamza-Xoho/ankiplusMCP#semver:x init --host claude-code --source-root ~/Lectures
 ```
 
 Replace `~/Lectures` with your lecture folder (repeat `--source-root` for more
-folders). `init` shows what it will change, installs a private copy of the
-server, registers it and installs the companion skill. Restart Claude Code.
+folders). If the path has spaces, put it in one pair of double quotes. `init`
+shows what it will change, installs a private copy of the server, registers it
+and installs the companion skill. Restart Claude Code. From then on it keeps
+itself up to date (see [Updating](#6-updating)).
 
 ## 3. Connect Anki
 
@@ -76,17 +78,27 @@ More examples: the [README](../README.md#study-with-it) and the
 - **Labelled diagrams (OCR).** Reading the labels on diagrams for
   image-occlusion cards needs nothing extra. The first time, AnkiPlus downloads a
   small OCR model (about 72 MB), so be online for that first diagram, or run
-  `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 setup` ahead of time.
+  `npx -y github:Hamza-Xoho/ankiplusMCP#semver:x setup` ahead of time.
 - **Previews without Chrome.** Run
-  `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 setup` once to download a
+  `npx -y github:Hamza-Xoho/ankiplusMCP#semver:x setup` once to download a
   private Chromium (needs Node.js and uv).
 
 ## 6. Updating
 
-- **Claude Desktop:** download the new `.mcpb` from the
-  [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) and
-  install it the same way.
-- **Claude Code:** run the `init` command again with the new version number.
+- **Claude Code:** nothing to do. AnkiPlus checks for a new version about
+  twice a day, installs it in the background and switches to it the next time
+  you restart Claude Code. If an update ever fails, Claude tells you the one
+  command to run. To stay on one version instead, install with a version tag
+  and `--pin`, for example `npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.2 init --pin ...`.
+- **Claude Desktop:** when a new version is out, Claude tells you once. Download
+  the new `.mcpb` from the
+  [latest release](https://github.com/Hamza-Xoho/ankiplusMCP/releases/latest)
+  and install it the same way (Claude Desktop does not let extensions installed
+  from a file update themselves).
+
+To check for updates AnkiPlus asks GitHub for the latest release number. It
+sends only its own version number, nothing about you or your files. Set `ANKIPLUSMCP_UPDATES=off` in the
+server's environment to turn checks and updates off.
 
 Your workspaces (drafts, previews, reports) are kept between versions.
 
@@ -103,4 +115,4 @@ Your workspaces (drafts, previews, reports) are kept between versions.
 
 Still stuck? [Open an issue](https://github.com/Hamza-Xoho/ankiplusMCP/issues/new/choose)
 and include what you tried. Claude Code users can add the output of
-`npx -y github:Hamza-Xoho/ankiplusMCP#v0.3.1 doctor`.
+`npx -y github:Hamza-Xoho/ankiplusMCP#semver:x doctor`.
