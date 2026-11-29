@@ -193,3 +193,14 @@ def test_ocr_words_join_into_lines_in_reading_order():
              {"text": "pharyngeal", "left": 10, "top": 50, "line_id": (1, 1, 2)},
              {"text": "pharynx", "left": 50, "top": 11, "line_id": (1, 1, 1)}]
     assert _join_lines(words) == "The pharynx\npharyngeal wall"
+
+
+def test_permission_error_writing_the_index_is_not_access_denied(blank_lib, monkeypatch):
+    lib, bid = blank_lib
+
+    def refused(*a, **kw):
+        raise PermissionError(13, "Permission denied", "index.sqlite")
+    monkeypatch.setattr(lib.index, "replace_pages", refused)
+    assert not parse_chapter(lib, bid, 1, ocr=lambda p: "text")
+    assert lib.resolve_book(bid)["status"] == "mapped"
+    assert _chapter(lib, bid, 1)["state"] == "failed"

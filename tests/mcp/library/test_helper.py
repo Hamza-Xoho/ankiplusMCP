@@ -243,17 +243,18 @@ def test_worker_time_cap(text_lib):
     assert _states(library) == ["mapped"] * 3
 
 
-def test_worker_survives_a_corrupt_library_json(text_lib, monkeypatch):
+def test_worker_survives_a_corrupt_library_json(text_lib):
     library, settings = text_lib
-    calls = []
-
-    def broken(self, *a, **kw):
-        calls.append(1)
-        raise ValueError("corrupt")
-    monkeypatch.setattr(Library, "parse_next", broken)
+    log = library.root / "helper" / "worker.log"
+    library.catalog.path.write_text("{not json", "utf-8")
+    assert _work(library, settings, FakeRun()) == 0  # unreadable JSON reads as an empty library
+    library.catalog.path.write_text('{"books": []}', "utf-8")  # valid JSON, wrong shape: setup fails
     assert _work(library, settings, FakeRun()) == 0
-    assert 1 <= len(calls) <= 3
-    assert "corrupt" in (library.root / "helper" / "worker.log").read_text()
+    lines = log.read_text().splitlines()
+    assert sum("could not start" in line for line in lines) == 1
+    library.catalog.path.write_text('{"books": {"x": {"status": "mapped"}}}', "utf-8")  # parse_next raises
+    assert _work(library, settings, FakeRun()) == 0
+    assert "stop: too many errors" in log.read_text()
 
 
 def test_permission_error_marks_book_access_denied(tmp_path, make_book):
@@ -343,19 +344,23 @@ def test_server_start_runs_fallback_only_without_helper(tmp_path, books_dir):
     from ankiplusmcp.service import Service
     s = Service(tmp_path / "work", [tmp_path], books_folders=[books_dir], library_root=tmp_path / "library",
                 library_settings=tmp_path / "config" / "library-settings.json")
+    home = tmp_path / "home"
+    plist = helper.plist_path(home)
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(b"<plist/>")
     try:
-        entry._start_library_helper(s)
+        entry._start_library_helper(s, home=home)
         assert s.library._background is None  # setup not done yet
         s.library.save_settings(study_mode="books")
         with s.library.catalog.update() as state:
             state["helper"] = {"installed": True, "python": "/old/python"}
         (tmp_path / "library" / "helper").mkdir(parents=True)
-        entry._start_library_helper(s)
+        entry._start_library_helper(s, home=home)
         assert s.library._background is None  # the helper does the reading
         assert "library-worker" in (tmp_path / "library" / "helper" / "run.sh").read_text()
         with s.library.catalog.update() as state:
             state["helper"] = {"installed": False, "python": "/old/python"}
-        entry._start_library_helper(s)
+        entry._start_library_helper(s, home=home)
         assert s.library._background is not None and s.library._background.is_alive()
     finally:
         s.close()
@@ -371,3 +376,116 @@ def test_worker_rechecks_books_it_was_refused(text_lib):
     assert _work(library, settings, FakeRun()) == 0  # the file opens now: access was allowed meanwhile
     (rec,) = library.catalog.load()["books"].values()
     assert rec["status"] == "mapped" and _states(library) == ["parsed"] * 3
+
+
+def test_server_start_notices_a_removed_helper(tmp_path, books_dir):
+    """The launcher removed itself (or the student removed the item): no plist → not installed, fallback runs."""
+    from ankiplusmcp import __main__ as entry
+    from ankiplusmcp.service import Service
+    home = tmp_path / "home"
+    s = Service(tmp_path / "work", [tmp_path], books_folders=[books_dir], library_root=tmp_path / "library",
+                library_settings=tmp_path / "config" / "library-settings.json")
+    try:
+        s.library.refresh(force=True, wait=None)
+        s.library.save_settings(study_mode="books")
+        helper.install(s.library.root, home, python="/p", platform="darwin", run=FakeRun())
+        assert "tonight" in s.library.status()["message"]
+        helper.plist_path(home).unlink()
+        entry._start_library_helper(s, home=home)
+        assert s.library.catalog.load()["helper"]["installed"] is False
+        assert s.library._background is not None and s.library._background.is_alive()
+        assert "tonight" not in s.library.status()["message"]
+        assert not helper.plist_path(home).exists()  # never re-installed silently
+    finally:
+        s.close()
+
+
+def _failing_python(tmp_path, ok: bool):
+    stub = tmp_path / "python"
+    stub.write_text(f'#!/bin/sh\nif [ "$1" = "-c" ]; then exit {0 if ok else 1}; fi\nexit 0\n')
+    stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+    return stub
+
+
+def test_script_removes_itself_only_after_two_failed_imports(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "launchctl.log"
+    fake = bin_dir / "launchctl"
+    fake.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n')
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
+    root = tmp_path / "library"
+    (root / "helper").mkdir(parents=True)
+    plist = helper.plist_path(tmp_path)
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(b"<plist/>")
+    script = root / "helper" / "run.sh"
+
+    def run_once(ok):
+        script.write_text(helper.render_script(str(_failing_python(tmp_path, ok)), root, plist))
+        subprocess.run(["/bin/sh", str(script)], env=env, check=True, timeout=30)
+
+    run_once(False)
+    assert plist.exists() and not calls.exists()
+    run_once(True)  # a success resets the count
+    assert not helper.import_failures_path(root).exists()
+    run_once(False)
+    assert plist.exists() and not calls.exists()
+    run_once(False)
+    assert not plist.exists() and "bootout" in calls.read_text()
+
+
+class StepClock:
+    def __init__(self, step):
+        self.t, self.step = 0.0, step
+
+    def __call__(self):
+        self.t += self.step
+        return self.t
+
+
+def test_worker_stops_mid_chapter_when_unplugged(text_lib):
+    library, settings = text_lib
+    run = FakeRun(power=(AC, BATTERY))
+    clock = StepClock(20)  # every check moves 20 s on: the throttled power check fires within chapter 1
+    out = helper.worker_main(["--library-root", str(library.root)], now=lambda: NIGHT, run=run, platform="linux",
+                             settings_path=settings, ocr=lambda page: "", clock=clock)
+    assert out == 0
+    assert _states(library) == ["mapped"] * 3  # chapter 1 stopped at a page boundary, left to resume
+    assert "stop: on battery" in (library.root / "helper" / "worker.log").read_text()
+
+
+def test_power_checks_are_throttled(text_lib):
+    library, settings = text_lib
+    run = FakeRun()
+    clock = StepClock(0.001)
+    helper.worker_main(["--library-root", str(library.root)], now=lambda: NIGHT, run=run, platform="linux",
+                       settings_path=settings, ocr=lambda page: "", clock=clock)
+    assert _states(library) == ["parsed"] * 3
+    assert run.pmset_calls() <= 1 + 3 + 1  # gate, after each chapter, end; none from the per-page checks
+
+
+def test_budget_minutes():
+    assert helper.budget_minutes(datetime(2026, 1, 1, 23, 0), 480, False) == 480
+    assert helper.budget_minutes(datetime(2026, 1, 1, 23, 0), 600, True) == 480  # until 07:00, no 3-min cap
+    assert helper.budget_minutes(datetime(2026, 1, 1, 6, 30), 480, False) == 30
+    assert helper.budget_minutes(datetime(2026, 1, 1, 22, 0), 60, False) == 60
+    assert helper.budget_minutes(datetime(2026, 1, 1, 12, 0), 480, True) == 3
+    assert helper.budget_minutes(datetime(2026, 1, 1, 12, 0), 480, False) == 0
+
+
+def test_worker_stops_at_seven(text_lib):
+    library, settings = text_lib
+    out = helper.worker_main(["--library-root", str(library.root)], now=lambda: datetime(2026, 1, 1, 6, 59, 59),
+                             run=FakeRun(), platform="linux", settings_path=settings, ocr=lambda page: "",
+                             clock=StepClock(5))
+    assert out == 0 and _states(library) == ["mapped"] * 3
+
+
+def test_successful_setup_stops_the_in_server_fallback(text_lib, tmp_path):
+    library, _ = text_lib
+    thread = library.start_background(pause=0, idle=0.05)
+    library.start_overnight_reading(home=tmp_path, platform="darwin", run=FakeRun(), python="/p")
+    thread.join(5)
+    assert not thread.is_alive()

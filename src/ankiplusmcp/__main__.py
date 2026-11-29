@@ -39,11 +39,11 @@ def serve(argv):
     return 0
 
 
-def _start_library_helper(service):
+def _start_library_helper(service, home=None):
     """Keep an installed overnight helper's launcher current; without one, read books while the server runs."""
     from .library import helper
     library=service.library
-    try: helper.refresh_script(library.root,sys.executable)
+    try: helper.refresh_script(library.root,sys.executable,home=home)
     except Exception: logging.getLogger(__name__).warning('could not refresh the overnight helper',exc_info=True)
     installed=bool((library.catalog.load().get('helper') or {}).get('installed'))
     if not installed and library.folders and not library.summary()['setup_needed']:

@@ -352,6 +352,7 @@ class Library:
         out = helper.install(self.root, home or Path.home(), python=python or sys.executable,
                              platform=platform or sys.platform, run=run or subprocess.run)
         if out["installed"]:
+            self.stop_background()  # the helper reads from now on
             helper.request_first_pass(self.root, run=run or subprocess.run)
             return {"installed": True, "message": messages.overnight_ready()}
         self.start_background()

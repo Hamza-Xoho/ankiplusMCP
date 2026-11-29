@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from filelock import FileLock, Timeout
@@ -31,6 +31,7 @@ FIRST_PASS_MINUTES = 3
 DEFAULT_MAX_MINUTES = 480
 MAX_ERRORS = 3
 LOG_LIMIT = 1_000_000
+POWER_EVERY = 30.0
 
 
 def plist_path(home) -> Path:
@@ -53,19 +54,42 @@ def _target() -> str:
     return f"gui/{os.getuid()}/{LABEL}"
 
 
+def import_failures_path(library_root) -> Path:
+    return Path(library_root) / "helper" / "import-failures"
+
+
 def render_script(python: str, library_root: Path, plist: Path) -> str:
-    """The launcher: remove the LaunchAgent if AnkiPlus is gone, else exec the worker."""
+    """The launcher: remove the LaunchAgent once AnkiPlus is surely gone, else exec the worker.
+
+    It removes itself at once when the Python path no longer exists, and after two runs in a row in
+    which that Python cannot import AnkiPlus (counted in helper/import-failures, reset on success),
+    so one bad moment (an update half-way, a slow disk) does not uninstall the helper.
+    """
     py, root, pl = shlex.quote(str(python)), shlex.quote(str(library_root)), shlex.quote(str(plist))
+    fails = shlex.quote(str(import_failures_path(library_root)))
     # The plist is deleted before bootout: bootout stops this very job, so anything after it may not run.
+    remove = (f"  rm -f {pl} \"$FAILS\"\n"
+              f"  launchctl bootout \"gui/$(id -u)/{LABEL}\" >/dev/null 2>&1\n"
+              "  exit 0\n")
     return (
         "#!/bin/sh\n"
         "# AnkiPlus overnight reading. Rewritten at every AnkiPlus server start.\n"
         f"PY={py}\n"
+        f"FAILS={fails}\n"
+        "if [ ! -e \"$PY\" ]; then\n"
+        + remove +
+        "fi\n"
         "if [ ! -x \"$PY\" ] || ! \"$PY\" -c 'import ankiplusmcp' >/dev/null 2>&1; then\n"
-        f"  rm -f {pl}\n"
-        f"  launchctl bootout \"gui/$(id -u)/{LABEL}\" >/dev/null 2>&1\n"
+        "  n=$(cat \"$FAILS\" 2>/dev/null)\n"
+        "  case \"$n\" in ''|*[!0-9]*) n=0 ;; esac\n"
+        "  n=$((n + 1))\n"
+        "  if [ \"$n\" -ge 2 ]; then\n"
+        + "  " + remove.replace("\n  ", "\n    ") +
+        "  fi\n"
+        "  echo \"$n\" > \"$FAILS\"\n"
         "  exit 0\n"
         "fi\n"
+        "rm -f \"$FAILS\"\n"
         f"exec \"$PY\" -m ankiplusmcp library-worker --library-root {root}\n"
     )
 
@@ -131,12 +155,21 @@ def install(library_root, home, python: str = sys.executable, platform: str = sy
 
 
 def refresh_script(library_root, python: str, home=None) -> None:
-    """Rewrite run.sh when the helper is installed, so an updated `.mcpb` keeps working."""
+    """Rewrite run.sh when the helper is installed, so an updated `.mcpb` keeps working.
+
+    When the LaunchAgent's plist is gone (the launcher removed itself, or the student removed the
+    background item), record the helper as not installed so the server reads books itself. Never
+    re-installs silently: the student may have removed it on purpose.
+    """
     root = Path(library_root)
     helper = Catalog(root).load().get("helper") or {}
     if not helper.get("installed"):
         return
-    _write_script(root, python, plist_path(home or Path.home()))
+    plist = plist_path(home or Path.home())
+    if not plist.exists():
+        _record(root, False, helper.get("python") or python)
+        return
+    _write_script(root, python, plist)
     if helper.get("python") != python:
         _record(root, True, python)
 
@@ -221,6 +254,33 @@ def _caffeinate(platform: str, popen):
         return None
 
 
+def budget_minutes(now: datetime, max_minutes: float, first: bool) -> float:
+    """Minutes this run may work: at night until 07:00 (and --max-minutes); a daytime first pass 3 minutes."""
+    if quiet_hours(now):
+        end = now.replace(hour=7, minute=0, second=0, microsecond=0)
+        if now.hour >= 7:
+            end += timedelta(days=1)
+        return max(0.0, min(max_minutes, (end - now).total_seconds() / 60))
+    return min(max_minutes, FIRST_PASS_MINUTES) if first else 0.0
+
+
+class _Power:
+    """AC power, asked of pmset at most once per POWER_EVERY seconds (cheap enough to check per page)."""
+
+    def __init__(self, run, clock):
+        self.run, self.clock = run, clock
+        self.at, self.ok = clock(), True  # the caller has just checked
+
+    def now(self) -> bool:
+        self.at, self.ok = self.clock(), on_ac_power(self.run)
+        return self.ok
+
+    def cached(self) -> bool:
+        if self.clock() - self.at >= POWER_EVERY:
+            return self.now()
+        return self.ok
+
+
 def worker_main(argv, now=datetime.now, run=subprocess.run, platform: str = sys.platform,
                 settings_path=None, ocr=None, popen=subprocess.Popen, clock=time.monotonic) -> int:
     parser = argparse.ArgumentParser(prog="ankiplusmcp library-worker",
@@ -245,26 +305,34 @@ def worker_main(argv, now=datetime.now, run=subprocess.run, platform: str = sys.
         return 0  # another worker is running
     caffeinate = None
     try:
-        minutes = args.max_minutes
-        if first:
-            flag.unlink(missing_ok=True)
-            minutes = min(minutes, FIRST_PASS_MINUTES)
-        deadline = clock() + minutes * 60
-        caffeinate = _caffeinate(platform, popen)
-        if settings_path is None:
-            from ..settings import library_settings_path
-            settings_path = library_settings_path()
-        folders = Catalog(root).load().get("folders") or []  # no rescans here: only books already mapped
-        library = Library(root, folders, settings_path, ocr=ocr)
-        _recheck_denied(library, log)
+        try:
+            minutes = budget_minutes(now(), args.max_minutes, first)
+            if first:
+                flag.unlink(missing_ok=True)
+            deadline = clock() + minutes * 60
+            power = _Power(run, clock)
+            caffeinate = _caffeinate(platform, popen)
+            if settings_path is None:
+                from ..settings import library_settings_path
+                settings_path = library_settings_path()
+            folders = Catalog(root).load().get("folders") or []  # no rescans here: only books already mapped
+            library = Library(root, folders, settings_path, ocr=ocr)
+            _recheck_denied(library, log)
+        except Exception:
+            log("error: could not start: " + traceback.format_exc().strip().replace("\n", " | "))
+            return 0
         log(f"start ({'first pass' if first else 'overnight'}, up to {minutes:g} minutes)")
+
+        def cancel() -> bool:  # stops mid-chapter, at the next page, on time-out or unplugging
+            return clock() >= deadline or not power.cached()
+
         errors = 0
         while True:
             if clock() >= deadline:
                 log("stop: time is up")
                 break
             try:
-                got = library.parse_next(lambda: clock() >= deadline)
+                got = library.parse_next(cancel)
             except Exception:
                 errors += 1
                 log("error: " + traceback.format_exc().strip().replace("\n", " | "))
@@ -273,13 +341,14 @@ def worker_main(argv, now=datetime.now, run=subprocess.run, platform: str = sys.
                     break
                 continue
             errors = 0
+            if got is not None:
+                book_id, n = got
+                log(f"book {book_id} chapter {n}: {_chapter_state(library, book_id, n)}")
+            if not power.ok or not power.now():
+                log("stop: on battery")
+                break
             if got is None:
                 log("stop: time is up" if clock() >= deadline else "stop: nothing left to read")
-                break
-            book_id, n = got
-            log(f"book {book_id} chapter {n}: {_chapter_state(library, book_id, n)}")
-            if not on_ac_power(run):
-                log("stop: on battery")
                 break
         return 0
     finally:

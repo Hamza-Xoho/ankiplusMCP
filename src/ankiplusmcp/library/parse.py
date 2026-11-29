@@ -89,10 +89,6 @@ def _parse(library, book_id: str, n: int, ocr, cancel) -> str:
         sha = rec["sha256"]
         try:
             outcome = _work(library, key, rec, ch, ocr, cancel)
-        except PermissionError:  # macOS privacy (TCC) refused the read: the student must allow access
-            log.warning("access denied reading book %s", book_id)
-            library._set(key, sha, status="access_denied")
-            return "denied"
         except Exception:
             log.warning("could not parse chapter %s of book %s", n, book_id, exc_info=True)
             _mark(library, key, sha, n, state="failed", reason=messages.chapter_failed())
@@ -107,7 +103,7 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
     try:
         st = os.stat(rec["path"])
     except PermissionError:
-        raise
+        return _denied(library, key, rec)
     except OSError:
         return "gone"  # moved or removed: the next refresh records that
     if is_placeholder(st):  # Drive took it back offline: never open it
@@ -129,10 +125,13 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
                 spent["layer"][1] += 1
                 continue
             if doc is None:
-                if library._open is None:
-                    with open(rec["path"], "rb"):  # a privacy refusal surfaces here as PermissionError
-                        pass
-                doc = (library._open or pymupdf.open)(rec["path"])
+                try:
+                    if library._open is None:
+                        with open(rec["path"], "rb"):  # a privacy refusal surfaces here as PermissionError
+                            pass
+                    doc = (library._open or pymupdf.open)(rec["path"])
+                except PermissionError:
+                    return _denied(library, key, rec)
             text = strip_page_number_lines((ocr(doc[p - 1]) or "").strip())
             rows.append((p, "ocr", text))
             spent["ocr"][0] += time.monotonic() - t0
@@ -158,6 +157,13 @@ def _work(library, key: str, rec: dict, ch: dict, ocr, cancel) -> str:
         for kind, (seconds, pages) in spent.items():
             _average(rates, kind, seconds, pages)
     return "parsed"
+
+
+def _denied(library, key: str, rec: dict) -> str:
+    """macOS privacy (TCC) refused reading the book: the student must allow access."""
+    log.warning("access denied reading book %s", rec["id"])
+    library._set(key, rec["sha256"], status="access_denied")
+    return "denied"
 
 
 def _mark(library, key: str, sha: str, n: int, **fields) -> None:
