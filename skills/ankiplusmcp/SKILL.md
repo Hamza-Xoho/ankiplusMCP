@@ -72,8 +72,14 @@ and note types alone unless the task is about them. Deleting is a last resort an
 needs an explicit request; suspending and tagging is the usual way to retire a card.
 
 **Respect the user's conventions and shared content.** Follow their tag scheme, note
-types and deck structure. Shared decks (AnKing, AnkiHub-linked notes) are not the
-place for personal edits: propose unsuspending or a personal supplement instead.
+types and deck structure. A lecture's new notes go in a deck of their own unless
+the user's structure or request says otherwise; don't fold them into a parent or
+discipline deck to get around a tool limit. If the Anki MCP can't create the usual path (some limit deck depth),
+create the lecture's deck at a depth it accepts, named the user's way, and tell the
+user where to drag it. Confirm the target deck exists before generating a write,
+and don't save a workaround to memory or notes as the user's convention. Shared decks (AnKing,
+AnkiHub-linked notes) are not the place for personal edits: propose unsuspending
+or a personal supplement instead.
 Note IDs and card IDs differ; suspension and unsuspension take card IDs.
 
 **Authorization comes from the user.** Do what they asked. If they asked to see
@@ -97,9 +103,19 @@ forever. Reviewers, OCR and renders are tools for a named uncertainty, not steps
 run every time. Zero new cards is a legitimate result; a card count or tier
 percentage is never a target.
 
+Every round trip carries the whole conversation, so a few full turns cost less
+than many small ones. Where tools load on demand, load the ones you expect to need
+together. Run independent work in parallel (workspaces and extractions for several
+lectures, unrelated searches), but keep edits to one workspace, and writes that
+depend on each other, in sequence. Write a batch once its decisions are made.
+Don't re-fetch what search already returned; fetch full fields only when you need
+them to judge what a card asks (for shared-deck notes, full note info is mostly
+long tag lists). Try the main path before any fallback; a fallback
+that helped last time is not a reason to run it first.
+
 Keep a compact record of decisions as you go, so a later turn or a new session can
 resume without redoing work. For builds, a row per requirement works well:
-requirement | source page | existing card IDs | remaining gap or reason excluded.
+requirement | source page | existing card IDs | new note IDs, or gap and reason excluded.
 For reviews, a before/after per note with a one-line reason.
 
 Stop when each requirement is covered, deliberately excluded or explicitly
@@ -112,7 +128,9 @@ the card as unresolved rather than restarting the batch.
   Re-read the workspace after a job or artifact-producing call; a `STALE` error
   means refresh, not bypass.
 - `extract_source`, `export_figures`, `ocr_image` and `render_cards` return jobs:
-  follow `get_job` to a terminal state before using the result.
+  follow `get_job` to a terminal state before using the result. Text can be ready
+  before figures; starting on it early is fine, but come back for the figures
+  before deciding what the build needs.
 - `save_cards` replaces the local card set, so include the cards you meant to keep.
 - `prepare_write` produces payloads; it does not touch Anki. Send them through the
   Anki MCP and keep the actual responses.
@@ -127,5 +145,10 @@ the card as unresolved rather than restarting the batch.
 Lead with what happened, then what needs the user. Keep these apart: existing
 cards already active, cards unsuspended, notes edited, new notes and the cards
 they generated, items skipped or held (with why), and anything proposed but not
-executed. Name unresolved gaps and suspected source errors. After writes, remind
-the user to sync Anki.
+executed. Name unresolved gaps and suspected source errors. If the user has a step
+to do, such as dragging a lecture deck into place, say exactly what and where.
+After writes, remind the user to sync Anki.
+
+Include the build's decision record with the report: in the report file if you
+write one, otherwise as a compact table in chat, so a later "adjust this lecture"
+can start from it instead of searching again.
