@@ -276,7 +276,7 @@ def test_map_and_figures_while_labels_pending(tmp_path, monkeypatch):
     early = s.read_artifact(w, map_path)
     assert early['labels_pending'] is True and 'labels pending' in early['text']
     listed = s.list_figures(w)
-    assert listed['labels_pending'] is True and listed['figures'][0]['ocr_labels'] is None
+    assert listed['labels_pending'] is True and listed['figures'][0]['labels'] is None
     figure = s.get_figure(w, listed['figures'][0]['fig_id'])
     assert figure['labels_pending'] is True and figure['ocr_labels'] is None
     assert s.image_bytes(w, figure['artifact']).startswith(b'\x89PNG')
@@ -290,7 +290,7 @@ def test_map_and_figures_while_labels_pending(tmp_path, monkeypatch):
     after = s.read_artifact(w, map_path)
     assert 'labels_pending' not in after and 'labels pending' not in after['text']
     listed = s.list_figures(w)
-    assert 'labels_pending' not in listed and listed['figures'][0]['ocr_labels'] == [REGION]
+    assert 'labels_pending' not in listed and listed['figures'][0]['labels'] == ['Sodium']
     assert s.get_figure(w, listed['figures'][0]['fig_id'])['ocr_labels'] == [REGION]
     assert s.check_cards(w, coverage=True)['coverage'] is not None
     s.close()
@@ -303,7 +303,7 @@ def test_published_data_beats_the_marker(tmp_path, monkeypatch):
     _dead_marker(s, w, 'livejob', {'id': 'livejob', 'owner': s.jobs.owner, 'operation': 'extract_source',
                                    'status': 'running', 'progress': 'text ready', 'cancel_requested': False})
     listed = s.list_figures(w)
-    assert 'labels_pending' not in listed and listed['figures'][0]['ocr_labels'] == [REGION]
+    assert 'labels_pending' not in listed and listed['figures'][0]['labels'] == ['Sodium']
     assert 'labels_pending' not in s.read_artifact(w, published)
     assert s.check_cards(w, coverage=True)['coverage'] is not None
     s.close()
@@ -339,3 +339,24 @@ def test_failed_extraction_clears_the_marker(tmp_path, monkeypatch):
     assert not s.store.path(w, 'source-partial.json').exists()
     with pytest.raises(DomainError): s.list_figures(w)
     s.close()
+
+
+def test_list_figures_is_compact_by_default_and_full_on_request(tmp_path, monkeypatch):
+    started, release = gated_ocr(monkeypatch); release.set(); s, w = figure_lecture(tmp_path)
+    wait(s, w, s.extract_source(w))
+    compact = s.list_figures(w)['figures'][0]
+    assert set(compact) <= {'fig_id', 'slide', 'artifact', 'labels', 'quality'}
+    assert compact['labels'] == ['Sodium'] and 'ocr_labels' not in compact and 'bbox' not in compact
+    full = s.list_figures(w, detail='full')['figures'][0]
+    assert full['ocr_labels'] == [REGION] and full['fig_id'] == compact['fig_id'] and 'bbox' in full
+    assert s.get_figure(w, compact['fig_id'])['ocr_labels'] == [REGION]
+    assert len(json.dumps(compact)) < len(json.dumps(full))
+    s.close()
+
+
+def test_compact_listing_keeps_pending_labels_distinct(tmp_path, monkeypatch):
+    started, release = gated_ocr(monkeypatch); s, w = figure_lecture(tmp_path)
+    job = s.extract_source(w); assert started.wait(5)
+    listed = s.list_figures(w)
+    assert listed['labels_pending'] is True and listed['figures'][0]['labels'] is None
+    release.set(); wait(s, w, job); s.close()
