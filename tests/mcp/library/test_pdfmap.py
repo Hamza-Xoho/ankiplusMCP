@@ -14,10 +14,36 @@ def test_bookmarks_give_headings_with_end_pages(make_book):
     assert all(x['source'] == 'bookmark' for x in h)
 
 
-def test_invalid_bookmark_pages_are_dropped(make_book):
-    doc = make_book(pages=5, toc=[[1, 'A', 1], [1, 'B', 3]])
-    doc.set_toc([[1, 'A', 1], [1, 'B', 3]])
-    assert [x['title'] for x in bookmark_headings(doc)] == ['A', 'B']
+def test_invalid_bookmark_pages_are_dropped(make_book, monkeypatch):
+    doc = make_book(pages=5)
+    monkeypatch.setattr(type(doc), 'get_toc', lambda self, simple=True: [
+        [1, 'A', 1], [1, 'Bad', -1], [1, 'Beyond', 999], [1, '', 2]], raising=False)
+    assert [x['title'] for x in bookmark_headings(doc)] == ['A']
+
+
+def test_far_apart_same_offset_runs_are_not_bridged(make_book):
+    doc = make_book(pages=130, printed_offset=2)
+    for n in range(10, 120):
+        p = doc[n - 1]
+        for b in p.get_text('blocks'):
+            if b[1] > 800:
+                p.add_redact_annot(pymupdf_rect(b))
+        p.apply_redactions()
+    m = page_map(doc)
+    assert len(m) == 2 and printed_page(m, 60) is None
+
+
+def test_front_matter_chapter_and_empty_book(make_book):
+    doc = make_book(pages=40, toc=[[1, 'One', 6], [1, 'Two', 20]])
+    ch = chapters(build_headings(doc), 40)
+    assert [(c['title'], c['pdf_start'], c['pdf_end']) for c in ch] == [
+        ('Front matter', 1, 5), ('One', 6, 19), ('Two', 20, 40)]
+    assert chapters([], 0) == []
+
+
+def test_caption_text_leading_punctuation_is_stripped(make_book):
+    caps = captions(None, {3: 'Fig. 8.1: - The larynx'})
+    assert caps[0]['text'] == 'The larynx'
 
 
 def test_sparse_bookmarks_are_filled_from_font_sizes(make_book):

@@ -15,6 +15,7 @@ _DIGIT_LINE = re.compile(r"^\s*(\d{1,4})\s*$")
 _CAPTION = re.compile(r"^(?:Fig(?:ure)?\.?)\s*(\d+[.\-–]\d+[A-Za-z]?)\s*(.*)", re.IGNORECASE)
 _CHUNK = 50
 _MAX_SPAN = 120
+_MAX_BRIDGE = 10
 _DICT_FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
 
 
@@ -137,7 +138,7 @@ def page_map(doc) -> list[dict]:
     per_page: dict[int, int] = {}
     for n in range(1, doc.page_count + 1):
         label = doc[n - 1].get_label()
-        if label and label.isdigit() and int(label) >= 1:
+        if label and label.isascii() and label.isdigit() and int(label) >= 1:
             per_page[n] = n - int(label)
     if not per_page:
         cands = _page_offsets(doc)
@@ -151,17 +152,11 @@ def page_map(doc) -> list[dict]:
     for n in sorted(per_page):
         off = per_page[n]
         last = ranges[-1] if ranges else None
-        if last and last["offset"] == off and (n == last["pdf_end"] + 1 or _gap_free(per_page, last["pdf_end"], n)):
+        if last and last["offset"] == off and n - last["pdf_end"] - 1 <= _MAX_BRIDGE:
             last["pdf_end"] = n
         else:
             ranges.append({"pdf_start": n, "pdf_end": n, "offset": off})
     return ranges
-
-
-def _gap_free(per_page: dict[int, int], a: int, b: int) -> bool:
-    """True when no page between a and b carries a different confirmed offset
-    (unnumbered pages such as chapter openers do not split a range)."""
-    return all(p not in per_page for p in range(a + 1, b))
 
 
 def printed_page(pmap: list[dict], pdf_page: int) -> int | None:
@@ -187,7 +182,7 @@ def captions(doc, texts: dict[int, str]) -> list[dict]:
             m = _CAPTION.match(line.strip())
             if m and m.group(1) not in seen:
                 seen.add(m.group(1))
-                out.append({"label": m.group(1), "text": m.group(2).strip()[:200], "pdf_page": n})
+                out.append({"label": m.group(1), "text": m.group(2).lstrip(" .:–-").strip()[:200], "pdf_page": n})
     return out
 
 
@@ -204,12 +199,16 @@ def _chunks(start: int, end: int) -> list[tuple[int, int]]:
 
 
 def chapters(headings: list[dict], page_count: int) -> list[dict]:
+    if page_count < 1:
+        return []
     tops = [h for h in headings if h["level"] == 1]
     spans: list[tuple[str | None, int, int]] = []
     if not tops:
         spans = [(None, 1, page_count)]
     else:
-        spans = [(h["title"], h["pdf_page"], h["end_page"]) for h in tops]
+        if tops[0]["pdf_page"] > 1:
+            spans.append(("Front matter", 1, tops[0]["pdf_page"] - 1))
+        spans += [(h["title"], h["pdf_page"], h["end_page"]) for h in tops]
     out: list[dict] = []
     for title, a, b in spans:
         if title is not None and b - a + 1 <= _MAX_SPAN:
