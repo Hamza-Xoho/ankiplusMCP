@@ -60,3 +60,15 @@ def test_textbook_library_guidance_is_served(tmp_path):
         assert 'conflict_rule' in text and 'read_section' in text
     finally:
         s.close()
+
+
+def test_companion_keeps_context_cost_guidance(tmp_path):
+    """Token-cost guidance rides with the skill, and the tool parameters it names exist."""
+    s = Service(tmp_path/'work', [tmp_path])
+    try:
+        text = API(s).get_guidance('companion')['text']
+        for needle in ('rendered preview', 'narrow query', 'expected_revision: "latest"', 'detail: "full"', 'A lecture build at a glance'):
+            assert needle in text, needle
+        assert text.count('references/') >= 5   # the quality and selection references stay linked
+    finally:
+        s.close()
