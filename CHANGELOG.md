@@ -4,6 +4,14 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- When the companion skill looks for existing cards for a lecture, it still
+  unsuspends the cards that test what the lecture taught, and now also lists
+  related suspended cards from the same searches (for example a risk factor the
+  slides left out) as a numbered list. Reply with the numbers you want and only
+  those are unsuspended. Keyword hits outside the lecture's scope are left out.
+
 ## 0.3.6 (2026-11-29)
 
 - **Finished extractions list image-occlusion candidates.** The `extract_source`
