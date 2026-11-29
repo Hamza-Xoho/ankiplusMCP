@@ -58,7 +58,8 @@ the searches returned three ways:
 - **Tests what the lecture taught:** select and unsuspend as above.
 - **Same subject and scope, beyond the slides:** suggest it; don't unsuspend it.
 - **Shares a keyword but lies outside the lecture's scope** (another site, organ
-  system or condition): leave it out of the report.
+  system or condition): leave it out; these aren't skipped requirements, so
+  they need no mention.
 
 Scope comes from the lecture, not the search term. For an oral-pathology lecture
 that says *C. albicans* causes thrush, a "candida" search also returns cards on
@@ -66,16 +67,18 @@ corticosteroids raising thrush risk (suggest) and on vaginal candidiasis (leave
 out). Draw suggestions from the searches you already ran rather than widening the
 search to find more. Apply the same judgement as for selection: one clear card per
 idea, nothing already active or selected, no sibling clozes just because they
-share a note.
+share a note. Offer the ones that most enrich the lecture's facts; a long list
+usually means the scope was drawn too wide.
 
-Unsuspending a suggestion needs the user's pick; permission to unsuspend the
-lecture's cards doesn't extend to them. Show each as a numbered line: what the
+Unsuspending a suggestion needs the user's pick, unless their request already
+covered such cards; permission to unsuspend the lecture's cards alone doesn't
+extend to them. Show each as a numbered line: what the
 card asks as the learner sees it (cloze as [...]), a few words on what it adds,
-and its card ID. Group by topic when the list is long. The user answers with
-numbers, "all" or "none"; unsuspend exactly those card IDs, read back their
-state, and report. Where the harness has a multi-select question, offer the same
+and its card ID. The user answers with numbers, "all" or "none"; unsuspend
+exactly those card IDs (re-checking they're still suspended if time has passed),
+read back their state, and report. Where the harness has a multi-select question, offer the same
 items through it, falling back to the numbered list when it can't hold them all.
-Put the list in the report file and decision record too, so the pick still works
+Keep the list in the report and the decision record too, so the pick still works
 later or in a new session.
 
 ## Partial-coverage example
