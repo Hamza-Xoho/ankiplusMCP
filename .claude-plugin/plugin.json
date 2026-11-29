@@ -1,7 +1,7 @@
 {
   "name": "ankiplusmcp",
   "displayName": "AnkiPlus",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "Turn lecture PDFs into Anki cards you can preview and check first. The AnkiPlus MCP server and its companion skill in one install (needs uv).",
   "author": {
     "name": "Hamza-Xoho",

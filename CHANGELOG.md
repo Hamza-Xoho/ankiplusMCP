@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## Unreleased
+## 0.3.11 (2026-11-29)
 
 - **One install for Claude Code.** AnkiPlus is now a Claude plugin:
   `claude plugin install ankiplusmcp --marketplace Hamza-Xoho/ankiplusMCP`
@@ -16,6 +16,10 @@ Claude Desktop extension and the skill zip attached.
   Plugins and install **AnkiPlus skill**; it keeps itself up to date and also
   reaches Cowork and Claude Code. The server is still the `.mcpb` extension,
   because chat can't run a plugin's local server.
+
+Merged:
+
+- Install AnkiPlus as one Claude plugin (server + skill) (#16)
 
 ## 0.3.10 (2026-11-29)
 
