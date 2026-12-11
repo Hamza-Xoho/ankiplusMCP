@@ -53,9 +53,14 @@ any lecture figure. [Diagrams](diagram-cards.md) applies.
 
 ## Slides mode: the lecture is the source
 
-The slides decide every front, as in any lecture build. The book improves the
-backs: the mechanism, the context, the why, with a page cite. A book figure may
-replace a weak slide image when it shows the same thing.
+The slides decide every front, as in any lecture build, and set the ceiling (see
+[card quality](card-quality.md)). When the student has Books, use them on every
+build, not only when asked: they improve the backs (the mechanism, the context,
+the why, cited in the footer), finish a topic the slides cover thinly, and supply
+figures. A book figure may replace a weak slide image when it shows the same
+thing, and a labelled book figure is often the best base for an occlusion. Search
+for the lecture's topics once, read the few sections the cards need, and pick one
+or two things per card; the rest of the section stays in the book.
 
 When the slides and a book disagree, follow the saved `conflict_rule`. With
 `slides`, the front follows the slides and the back carries a short cited flag
