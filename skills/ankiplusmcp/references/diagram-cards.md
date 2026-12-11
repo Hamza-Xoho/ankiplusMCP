@@ -25,7 +25,7 @@ and the like), or the book's own version of it from the student's library, rathe
 than a hand-drawn sketch or a handout diagram. Histology wants the micrograph the
 slides use. Work from the figure at its native resolution (the image embedded in
 the slide, not a screenshot of the slide), cropped to the figure, so labels stay
-sharp on a phone.
+sharp on a phone (`export_figures` with `native: true`, or `get_book_figure`).
 
 Inspect the actual image before placing masks. OCR proposes labels/rectangles;
 it is not proof that every label was detected or correctly read. Use page renders

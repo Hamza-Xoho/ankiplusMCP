@@ -60,13 +60,16 @@ collection one at a time, so a bad write is easy to trace.
 ## Snapshot and readback
 
 Before a lecture's first write, fetch the notes' current fields, tags and card
-states with the Anki MCP and keep them as the "before" (in the workspace or the
-build report folder). That copy is what makes the edits reversible. After
+states with the Anki MCP and keep them as the "before": `save_snapshot` stores
+the `notes_info` output (full fields, not excerpts) and the `cards_stats`
+records in the workspace. That copy is what makes the edits reversible. After
 writing, fetch the same notes again and compare: every cloze answer that was
 meant to stay is unchanged, no cloze number was lost, each note's card count
 matches its cloze numbers, the tags are there, every image the backs reference
 exists in the collection's media, and no card's review count went down. Fix or
-report each difference before moving to the next lecture. Read the collection
+report each difference before moving to the next lecture. `compare_readback`
+does this comparison from the readback, the card stats and the media list, and
+takes the note IDs whose question change the student approved. Read the collection
 through the Anki MCP only; never open Anki's database file directly.
 
 ## Finding what's left

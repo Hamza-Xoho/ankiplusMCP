@@ -55,6 +55,32 @@ lenses, not modes.
 If a request doesn't fit any of these, say what you take it to mean and go ahead
 on that reading.
 
+## The note type and its look
+
+New cards are written on a cloze note type whose look matches [card quality](references/card-quality.md).
+`get_note_type_kit` holds AnkiPlus Cloze: that look as fields, templates and
+CSS ready for the Anki MCP's `create_model`. On a student's first build, check
+their note types once:
+
+- **No cloze type of their own** (only Anki's built-in ones, or none): create
+  AnkiPlus Cloze and use it. This only adds a note type, so nothing they have
+  changes; tell them you did.
+- **Their own cloze type:** leave it alone and use it, unless they'd like the
+  new look. Then offer, once, to use AnkiPlus Cloze for new cards or to restyle
+  theirs. Restyling changes how every card of that type looks, not its fields or
+  history: save their current CSS in the workspace first, show one card before
+  and after, and update only with their OK. Keep any of their own additions
+  (add-on scripts, night-mode tweaks) that the new CSS would drop.
+- **Already AnkiPlus-styled:** pass its CSS to `get_note_type_kit` as
+  `existing_css`; if it isn't up to date, mention the newer look once.
+
+Cards built with an older version of this skill are not changed by an update.
+If the student's decks look older than the current style, you may mention once
+that their note type can be restyled and their lectures refactored
+([refactoring a deck](references/refactoring-a-deck.md)), and leave it at that
+if they don't want it. Previews of new cards should use the note type's own
+templates and CSS (`render_cards` accepts them).
+
 ## A lecture build at a glance
 
 The shape most builds take, as a reminder rather than a procedure: read the source

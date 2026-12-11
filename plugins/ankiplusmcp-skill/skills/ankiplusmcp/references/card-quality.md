@@ -133,6 +133,10 @@ such as a definition or a number. One figure can serve several cards about the
 same structure. Store each image once under a stable, descriptive name (course,
 discipline, subject: `med231_an_tensor_veli_palatini.jpg`), small enough to sit
 in about half a phone screen, and re-use it rather than storing copies.
+`export_figures` with `native: true` pulls a slide's embedded figure at its own
+resolution, `get_book_figure` a textbook's, and `prepare_media` crops, sizes and
+names either for the back. `check_cards` with `look: true` flags fronts and
+backs that drift from this shape; judge each warning rather than obeying it.
 
 ## Review with a stopping condition
 
