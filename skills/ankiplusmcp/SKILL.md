@@ -41,6 +41,10 @@ lenses, not modes.
   (another chat, a JSON file, a handoff note). The reasoning is already done; the
   job is safe, verified execution. See the apply section of
   [reviewing cards](references/reviewing-existing-cards.md).
+- **Refactor an existing deck.** "Bring my old cards up to the new style",
+  "refactor my L004 deck". Whole lectures of the student's own cards reworked to
+  the current standard, with a pilot first and study history protected. See
+  [refactoring a deck](references/refactoring-a-deck.md).
 - **Diagrams.** Identifying structures on an image calls for image occlusion; read
   [diagrams](references/diagram-cards.md).
 - **Textbooks.** When the student has a textbook library, a book can improve the
@@ -54,9 +58,11 @@ on that reading.
 ## A lecture build at a glance
 
 The shape most builds take, as a reminder rather than a procedure: read the source
-once; search the collection for each requirement (existing cards first); draft only
-the gaps; save, check and look at a preview of the new cards; write; read back;
-report. A build needs [selection](references/existing-card-selection.md) and
+once and list what it teaches (that list is the ceiling); search the collection for
+each requirement (existing cards first); draft only the gaps, in the AnKing look
+with a figure on the back where one helps; save, check and look at a preview of
+the new cards; write; read back; report. With Books set up, use them on every
+build for backs, thin topics and figures. A build needs [selection](references/existing-card-selection.md) and
 [card quality](references/card-quality.md); open the diagram or textbook references
 only when the lecture has diagrams or the student has Books. Read each reference
 once and take what you need from it instead of printing it again later.

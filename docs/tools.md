@@ -79,7 +79,7 @@ It does not test a live Anki connection. No workspace is required.
 The server's instructions tell hosts without the `ankiplusmcp` skill to read `companion` before card work.
 
 **Inputs:** `topic`: `overview` (default); `companion` (the full [companion skill](../skills/ankiplusmcp/SKILL.md))
-and its references `card-quality`, `existing-card-selection`, `reviewing-existing-cards`, `diagram-cards` and `textbook-library`;
+and its references `card-quality`, `existing-card-selection`, `reviewing-existing-cards`, `diagram-cards`, `textbook-library` and `refactoring-a-deck`;
 or the legacy `quality`, `maintainer` and `student` rubrics.
 **Returns:** topic, bounded guidance text and `optional: true`.
 

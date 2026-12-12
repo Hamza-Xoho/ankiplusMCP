@@ -72,3 +72,19 @@ def test_companion_keeps_context_cost_guidance(tmp_path):
         assert text.count('references/') >= 5   # the quality and selection references stay linked
     finally:
         s.close()
+
+
+def test_refactor_and_house_style_guidance_is_served(tmp_path):
+    """The refactor workflow and the AnKing look reach hosts without the skill."""
+    s = Service(tmp_path/'work', [tmp_path])
+    try:
+        api = API(s)
+        assert 'refactoring-a-deck' in api.capabilities()['guidance_topics']
+        refactor = api.get_guidance('refactoring-a-deck')['text']
+        for needle in ('Pilot, then batches', 'suspending and tagging', 'Snapshot and readback'):
+            assert needle in refactor, needle
+        quality = api.get_guidance('card-quality')['text']
+        for needle in ('The AnKing look', 'The source sets the ceiling', 'class="src"', 'Images on the back'):
+            assert needle in quality, needle
+    finally:
+        s.close()

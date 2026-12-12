@@ -23,9 +23,9 @@ Limit = Annotated[int, Field(ge=1,le=100)]
 Revision = Annotated[int, Field(ge=0)]
 Ids = list[Annotated[str,Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$')]] | None
 
-COMPANION_REFERENCES=('card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','textbook-library')
+COMPANION_REFERENCES=('card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','textbook-library','refactoring-a-deck')
 GUIDANCE_TOPICS=('overview','companion',*COMPANION_REFERENCES,'quality','maintainer','student')
-GuidanceTopic=Literal['overview','companion','card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','textbook-library','quality','maintainer','student']
+GuidanceTopic=Literal['overview','companion','card-quality','existing-card-selection','reviewing-existing-cards','diagram-cards','textbook-library','refactoring-a-deck','quality','maintainer','student']
 COMPANION_NOTE=('<!-- Served by the AnkiPlus MCP. Links to references/<name>.md below are available as '
                 'get_guidance topics with the same name (for example topic "card-quality"). -->\n')
 # Bridged hosts (remote-device proxies, some non-Claude harnesses) drop MCP server instructions, so the

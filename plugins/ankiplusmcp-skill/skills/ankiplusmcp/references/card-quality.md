@@ -12,6 +12,19 @@ Identify gaps against selected existing cards first. An extra lecture detail get
 its own focused retrieval target; sufficient visible context may repeat without
 retesting the existing fact. Zero new cards is a valid outcome.
 
+## The source sets the ceiling
+
+For a lecture build the slides are the limit of what a card may ask: list the
+learning objectives and examinable content from the slides first and treat that
+list as the scope. A textbook may finish a topic the slides cover thinly (the
+missing half of a pair, the definition a slide assumes) but does not add a topic
+the slides don't teach; those go to the report as suggestions, not to the deck.
+When slides and a book disagree, follow the student's saved conflict rule (by
+default the slides win the front) and put one short warning line on the back
+only when it changes the answer. In book mode the book section is the ceiling
+instead. Cards already in the deck that go beyond the ceiling are suspended and
+tagged, not deleted ([refactoring a deck](refactoring-a-deck.md)).
+
 ## Write questions that work independently
 
 Prefer cloze for concise textual relationships, Basic for questions that are
@@ -77,12 +90,49 @@ card gets one short warning line only when the disagreement changes the answer.
 [Reviewing cards](reviewing-existing-cards.md) has more on writing Extras. Neither
 a fixed line limit nor an image on every card improves quality by itself.
 
-For an AnKing-like style, bold the main subject, emphasise meaning-changing
-qualifiers sparingly, and format chemistry/units correctly. Follow the user's
-existing conventions. Formatting polish is lower priority than correct recall.
 Tier labels can express importance; no tier percentage is required. Generate
 peripheral cards suspended only when that preparation is requested; do not create
 extra notes just to fill a tier.
+
+## The AnKing look
+
+Students reviewing hundreds of cards a day read the AnKing/AnkiHub Step decks
+fastest, so new and refactored cards follow their shape unless the student's own
+conventions say otherwise. Formatting polish still comes after correct recall.
+
+- **Front:** one short sentence, usually one blank and rarely more than two.
+  Bold the subject (the structure, drug or process the card is about), underline
+  the qualifier that changes the meaning (*unilateral*, *arises*, *inserts*,
+  *except*), and italicise an action word when the blank is the action. Keep
+  emphasis sparing: a front where half the words are bold has no emphasis.
+- **Extra:** one to three short lines, each doing one job, or just a figure
+  when the figure says it better. No "the slides say" or "Gray's says" in the
+  text.
+- **Source footer:** the last thing in Extra, small and plain, so the source is
+  there without being read every review: lecture title and slides, then any
+  book and printed page, for example
+  `<div class="src">Soft Palate and Tonsils, slide 8 · Gray's 3e p. 1106</div>`.
+  The `src` class is styled by the AnkiPlus note type; on other note types it
+  still reads as a plain last line.
+- **Figures:** an `<img>` in Extra, sized by the note type, ahead of the footer.
+- Format chemistry, units and formulas correctly, and keep a formula from
+  breaking across lines (`<span class="nw">…</span>` on the AnkiPlus note type).
+
+Field names differ between note types (Extra, Back Extra, Back): check the target
+note type's fields before writing, and put this content where that note type
+shows it on the back.
+
+## Images on the back
+
+Look for a figure for every card and use one where it does real work: a labelled
+diagram of the structure, the histology slide, the curve the mechanism produces,
+a clinical photo or scan. Take it from the lecture slides first (the lecturer
+chose it, and it is what the exam shows), then from the student's textbooks
+([textbook library](textbook-library.md)). Skip it where a picture adds nothing,
+such as a definition or a number. One figure can serve several cards about the
+same structure. Store each image once under a stable, descriptive name (course,
+discipline, subject: `med231_an_tensor_veli_palatini.jpg`), small enough to sit
+in about half a phone screen, and re-use it rather than storing copies.
 
 ## Review with a stopping condition
 

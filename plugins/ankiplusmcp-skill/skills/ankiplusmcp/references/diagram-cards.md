@@ -19,6 +19,14 @@ not select only the cleanest figure if another tests the needed structure.
 Record meaningful skipped figures with a short reason. Scope this to the user's
 requested material; a one-diagram task needs no lecture-wide figure survey.
 
+Choose the image to occlude by what the exam will show. For anatomy that is
+usually a textbook figure the lecturer put on the slides (Gray's, Netter, Grant's
+and the like), or the book's own version of it from the student's library, rather
+than a hand-drawn sketch or a handout diagram. Histology wants the micrograph the
+slides use. Work from the figure at its native resolution (the image embedded in
+the slide, not a screenshot of the slide), cropped to the figure, so labels stay
+sharp on a phone.
+
 Inspect the actual image before placing masks. OCR proposes labels/rectangles;
 it is not proof that every label was detected or correctly read. Use page renders
 for garbled extraction and adjust masks manually where needed.

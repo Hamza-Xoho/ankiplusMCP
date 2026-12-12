@@ -4,6 +4,21 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
+## Unreleased
+
+- **Cards in the AnKing look.** The companion skill now spells out the AnKing
+  Step style: short fronts with a bold subject, backs of one to three lines or
+  just a figure, and the source in a small footer. Every build looks for a slide
+  or textbook figure for the back, and anatomy occlusions use the textbook
+  figures the slides show.
+- **Slides set the ceiling.** In a lecture build the slides limit what a card
+  may ask; textbooks fill thin topics and supply backs and figures on every
+  build where Books are set up.
+- **Refactor an existing deck.** New `refactoring-a-deck` guidance: a pilot
+  lecture, then batches; cloze numbers and answers kept; studied cards whose
+  question would change go to the student first; retired cards suspended and
+  tagged, never deleted; snapshot before and readback after.
+
 ## 0.3.13 (2026-11-29)
 
 Merged:
