@@ -223,7 +223,7 @@ class Sources:
             result['create_deck'] = result['deck'] not in (existing_decks or [])
         return result
 
-    def export_figures(self, workspace, pages=None, zoom=4, min_frac=.05, whole_page=False):
+    def export_figures(self, workspace, pages=None, zoom=4, min_frac=.05, whole_page=False, native=False):
         source=self.store.get(workspace)['source']
         if not source or Path(source['path']).suffix!='.pdf': raise DomainError('SOURCE','Figure export requires a PDF.')
         def run(cancel, report):
@@ -236,6 +236,10 @@ class Sources:
                         if cancel(): raise DomainError('CANCELLED','Cancelled.')
                         page=doc[number-1]; area=max(1,abs(page.rect.get_area()))
                         rects=[page.rect] if whole_page else list({tuple(r):r for im in page.get_images(full=True) for r in page.get_image_rects(im[0]) if abs(r.get_area())/area>=min_frac}.values())
+                        if native and not whole_page:
+                            done=_native_images(doc,page,number,area,min_frac,prefix,self.store,workspace)
+                            if done is not None:
+                                figures.extend(done); continue
                         for index,rect in enumerate(sorted(rects,key=lambda r:-abs(r.get_area())),1):
                             if rect.width*rect.height*zoom**2>20_000_000: raise DomainError('LIMIT','Raster exceeds 20 million pixels.','Reduce zoom.')
                             relative=f'{prefix}/p{number:03d}_fig{index}.png'
@@ -245,6 +249,36 @@ class Sources:
                 self.store.write_json(workspace,prefix+'/manifest.json',figures)
                 return {'figures':figures,'manifest':prefix+'/manifest.json'}
         return self.jobs.submit(workspace,'export_figures',run)
+
+    def prepare_media(self, workspace, artifact, filename, crop=None, max_px=900, quality=85, replace=False):
+        """Turn a workspace image into an Extra-ready JPEG under a stable Anki media name."""
+        from PIL import Image
+        stem=re.sub(r'[^a-z0-9_-]+','_',Path(filename).stem.lower()).strip('_-')
+        if not stem: raise DomainError('INPUT','Filename needs letters or digits.','Use a name like med231_an_tensor_veli_palatini.')
+        name=f'{stem[:190]}.jpg'; relative=f'media/{name}'
+        source=self.store.path(workspace,artifact)
+        if not source.is_file(): raise DomainError('ARTIFACT','Image artifact not found.','Use list_artifacts or a figure artifact.')
+        with Image.open(source) as image:
+            if image.width*image.height>40_000_000: raise DomainError('LIMIT','Image exceeds 40 million pixels.')
+            image=image.convert('RGBA') if image.mode in ('P','LA','RGBA') else image.convert('RGB')
+            if image.mode=='RGBA':
+                flat=Image.new('RGB',image.size,'white'); flat.paste(image,mask=image.split()[3]); image=flat
+            if crop:
+                x0,y0,x1,y1=crop
+                if not (0<=x0<x1<=1 and 0<=y0<y1<=1): raise DomainError('INPUT','crop is [left, top, right, bottom] as fractions, left<right, top<bottom.')
+                image=image.crop((round(x0*image.width),round(y0*image.height),round(x1*image.width),round(y1*image.height)))
+            image.thumbnail((max_px,max_px))
+            import io
+            buffer=io.BytesIO(); image.save(buffer,'JPEG',quality=quality,optimize=True); data=buffer.getvalue()
+        with self.store.edit(workspace):
+            target=self.store.path(workspace,relative)
+            if target.exists() and target.read_bytes()!=data and not replace:
+                raise DomainError('MEDIA',f'{name} already exists with other content.','Choose another name, or pass replace=true if this is meant to supersede it.')
+            target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(data)
+            width,height=image.size
+        return {'artifact':relative,'media':{'path':relative,'filename':name},'img':f'<img src="{name}">',
+                'width':width,'height':height,'bytes':len(data),
+                'next':'Add media to the card and the img tag to its back; prepare_write lists it, or store it with the Anki MCP store_media_file.'}
 
     def get_book_figure(self, workspace, figure, zoom=3):
         """Render a textbook figure's page (its largest image when there is one) into the workspace."""
@@ -289,3 +323,32 @@ def _require_ocr():
     """Raise DEPENDENCY with the fix when the OCR engine that would run is not installed."""
     from cards.extract.ocr import backend
     doctor.require('ocria-nano' if backend()=='ocria-nano' else 'tesseract')
+
+
+def _native_images(doc, page, number, area, min_frac, prefix, store, workspace):
+    """A page's embedded images at their own resolution (what pdfimages does). None: fall back to rendering."""
+    import io
+    from PIL import Image
+    out=[]; seen=set()
+    for im in page.get_images(full=True):
+        xref=im[0]
+        if xref in seen: continue
+        seen.add(xref)
+        rects=[r for r in page.get_image_rects(xref) if abs(r.get_area())/area>=min_frac]
+        if not rects: continue
+        try:
+            raw=doc.extract_image(xref)
+            with Image.open(io.BytesIO(raw['image'])) as image:
+                if image.width*image.height>20_000_000: raise DomainError('LIMIT','Embedded image exceeds 20 million pixels.')
+                if raw.get('smask'):  # transparency lives in a separate mask image
+                    mask=Image.open(io.BytesIO(doc.extract_image(raw['smask'])['image'])).convert('L')
+                    rgba=image.convert('RGB'); flat=Image.new('RGB',rgba.size,'white')
+                    flat.paste(rgba,mask=mask.resize(rgba.size)); image=flat
+                relative=f'{prefix}/p{number:03d}_img{len(out)+1}.png'
+                path=store.path(workspace,relative); path.parent.mkdir(parents=True,exist_ok=True)
+                image.convert('RGB').save(path,'PNG')
+                out.append({'artifact':relative,'slide':number,'width':image.width,'height':image.height,'native':True})
+        except DomainError: raise
+        except Exception:
+            return None  # an encoding PIL can't read: render this page's placements instead
+    return out

@@ -188,9 +188,37 @@ class API:
 
     def export_figures(self, workspace: Workspace, pages: str | None=None,
                        zoom: Annotated[float,Field(ge=.5,le=6)]=4,
-                       min_frac: Annotated[float,Field(ge=0,le=1)]=.05, whole_page: bool=False) -> dict:
-        """Export PDF image placements at OCR resolution, or whole pages for vector diagrams. Adjustable zoom/area threshold; returns a job."""
-        return self.s.export_figures(workspace,pages,zoom,min_frac,whole_page)
+                       min_frac: Annotated[float,Field(ge=0,le=1)]=.05, whole_page: bool=False, native: bool=False) -> dict:
+        """Export PDF image placements at OCR resolution, or whole pages for vector diagrams. native=true saves each embedded image at its own resolution (the textbook figure a slide shows, best for occlusion and backs), falling back to rendering where an image can't be decoded. Adjustable zoom/area threshold; returns a job."""
+        return self.s.export_figures(workspace,pages,zoom,min_frac,whole_page,native)
+
+    def prepare_media(self, workspace: Workspace, artifact: str,
+                      filename: Annotated[str,Field(min_length=1,max_length=200)],
+                      crop: Annotated[list[Annotated[float,Field(ge=0,le=1)]],Field(min_length=4,max_length=4)] | None=None,
+                      max_px: Annotated[int,Field(ge=200,le=2000)]=900,
+                      quality: Annotated[int,Field(ge=50,le=95)]=85, replace: bool=False) -> dict:
+        """Turn a workspace image (slide or book figure, page render) into a back-of-card image: optional fractional crop [left, top, right, bottom], scaled to fit about half a phone screen, saved as JPEG under a stable lower-case name (course_discipline_subject). Returns the card media entry and the <img> tag. Does not write to Anki."""
+        return self.s.prepare_media(workspace,artifact,filename,crop,max_px,quality,replace)
+
+    def get_note_type_kit(self, existing_css: Annotated[str,Field(max_length=200000)] | None=None) -> dict:
+        """The AnkiPlus Cloze note type (AnKing Step look): name, fields, templates and CSS in the shape the Anki MCP create_model takes. Pass a note type's current CSS (from the Anki MCP model_styling) as existing_css to learn whether it already has this look and whether it is up to date. Read-only; creating or restyling is the Anki MCP's job and needs the student's OK for any note type they already have."""
+        from .style import note_type_kit
+        return note_type_kit(existing_css)
+
+    def save_snapshot(self, workspace: Workspace, label: Workspace,
+                      notes: Annotated[list[dict],Field(min_length=1,max_length=2000)],
+                      cards: Annotated[list[dict],Field(max_length=10000)] | None=None) -> dict:
+        """Before refactoring notes, keep their current state as the reversible "before": notes is the Anki MCP notes_info output (full fields, not excerpts), cards optionally its cards_stats records. One snapshot per label (for example a lecture code)."""
+        return self.s.save_snapshot(workspace,label,notes,cards)
+
+    def compare_readback(self, workspace: Workspace, label: Workspace,
+                         notes: Annotated[list[dict],Field(min_length=1,max_length=2000)],
+                         cards: Annotated[list[dict],Field(max_length=10000)] | None=None,
+                         media_names: Annotated[list[str],Field(max_length=100000)] | None=None,
+                         required_tags: Annotated[list[str],Field(max_length=20)] | None=None,
+                         changed_answers_ok: Annotated[list[int],Field(max_length=2000)] | None=None) -> dict:
+        """After writing, compare the notes read back from the Anki MCP with the snapshot: changed or lost cloze answers, card counts, missing tags (any of required_tags), studied cards that became new, images not in media_names (from get_media_files_names), and back length before and after. changed_answers_ok lists note IDs the student approved a question change for."""
+        return self.s.compare_readback(workspace,label,notes,cards,media_names,required_tags,changed_answers_ok)
 
     def measure_usage(self, workspace: Workspace, transcript: str) -> dict:
         """Optional Claude Code JSONL usage/waste diagnostic from an explicitly supplied allowed path. No history auto-discovery; not needed for card work."""
@@ -214,9 +242,9 @@ class API:
         """Record deliberate lecture omissions as objects with positive slide and reason. Coverage checking may account for them."""
         return self.s.save_omissions(workspace,omissions,expected_revision)
 
-    def check_cards(self, workspace: Workspace, ids: Ids=None, house_style: bool=False, coverage: bool=False) -> dict:
-        """Check technical card validity independently; optionally check ColdRecall style or extracted lecture coverage. Does not judge factual truth."""
-        return self.s.check_cards(workspace,ids,house_style,coverage)
+    def check_cards(self, workspace: Workspace, ids: Ids=None, house_style: bool=False, coverage: bool=False, look: bool=False) -> dict:
+        """Check technical card validity independently; optionally check ColdRecall style, extracted lecture coverage, or (look=true) warnings where a cloze drifts from the AnKing look: no bold subject, more than two blanks, a long back, source talk in the back, no source footer. Does not judge factual truth."""
+        return self.s.check_cards(workspace,ids,house_style,coverage,look)
 
     def render_cards(self, workspace: Workspace, ids: Ids=None,
                      front: Annotated[str,Field(max_length=30000)] | None=None,
@@ -302,7 +330,7 @@ INSTRUCTIONS=('Mechanical helpers for making and improving Anki cards from lectu
 def create_server(service, update_notice=None):
     server=FastMCP('ankiplusmcp', instructions=INSTRUCTIONS+(' '+update_notice if update_notice else ''))
     server._mcp_server.version=importlib.metadata.version('ankiplusmcp')
-    read_only={'capabilities','library_status','library_map','search_library','read_section','list_book_figures','get_guidance','list_workspaces','get_workspace','read_source','search_source','list_figures','get_figure','resolve_target','get_cards','check_cards','prepare_review','get_report','list_artifacts','read_artifact','get_image','get_job'}
+    read_only={'capabilities','get_note_type_kit','library_status','library_map','search_library','read_section','list_book_figures','get_guidance','list_workspaces','get_workspace','read_source','search_source','list_figures','get_figure','resolve_target','get_cards','check_cards','prepare_review','get_report','list_artifacts','read_artifact','get_image','get_job'}
     for name,method in inspect.getmembers(API(service),predicate=inspect.ismethod):
         if name.startswith('_'): continue
         def wrap(method):

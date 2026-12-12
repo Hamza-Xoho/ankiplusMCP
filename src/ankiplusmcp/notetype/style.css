@@ -1,0 +1,69 @@
+/* ankiplus-style 1 */
+/* AnkiPlus Cloze: the AnKing Step deck look (Arial, blue answers, centred italic Extra), with phone-sized figures and a small source footer. */
+html { font-size: 28px; }
+.mobile { font-size: 28px; }
+.card, kbd { font-family: Arial, Helvetica, sans-serif; }
+.card {
+  text-align: center; font-size: 1rem; height: 100%; flex-grow: 1;
+  margin: 15px 15px 0; padding-bottom: 1em;
+  color: black; background-color: #D1CFCE;
+}
+.nightMode.card, .night_mode .card { color: #FFFAFA !important; background-color: #272828 !important; }
+.mobile .card { padding-bottom: 5em; margin: 1ex .3px; }
+
+.cloze { font-weight: bold; color: blue; }
+.nightMode .cloze, .night_mode .cloze { color: #4297F9 !important; }
+
+/* bold, underline and italic keep the text colour, as in AnKing Step */
+b, u, i { color: inherit; }
+.cloze b, .cloze u, .cloze i { color: inherit; }
+b .cloze, u .cloze, i .cloze { color: blue; }
+.nightMode b .cloze, .nightMode u .cloze, .nightMode i .cloze,
+.night_mode b .cloze, .night_mode u .cloze, .night_mode i .cloze { color: #4297F9; }
+
+hr { opacity: .7; }
+
+/* phone gutter, Extra, source footer, unbreakable formulas */
+#text, #extra { padding: 0 14px; box-sizing: border-box; }
+#extra { display: block; text-align: center; max-width: 100%; color: navy; font-style: italic; font-size: 1rem; }
+.nightMode #extra, .night_mode #extra { color: magenta; }
+#extra .src { font-size: .7rem; opacity: .8; font-style: normal; margin-top: .5em; color: #444; }
+.nightMode #extra .src, .night_mode #extra .src { color: #aaa; }
+.nw { white-space: nowrap; }
+
+/* figures: Extra images stay within about half a phone screen */
+img { max-width: 85%; max-height: 100%; }
+#extra img { max-width: 85% !important; min-width: 30%; max-height: 340px; width: auto; object-fit: contain; display: block; margin: .4em auto; }
+.mobile .card img, .mobile #extra img { max-width: 100% !important; }
+
+/* origin / insertion / innervation / action tables: rows stack so long words wrap on a phone */
+table.oiia, table.oiia tbody, table.oiia tr, table.oiia th, table.oiia td { display: block; width: 100%; box-sizing: border-box; }
+table.oiia { max-width: 100%; margin: .5em 0 0; text-align: left; line-height: 1.35; border-collapse: separate; }
+table.oiia, table.oiia td, table.oiia span { font-size: .95rem !important; }
+table.oiia th { font-size: .72rem !important; letter-spacing: .04em; text-transform: uppercase; padding: .3em .55em .05em; font-weight: 600; border: 0; }
+table.oiia td { padding: .05em .55em .45em; overflow-wrap: break-word; border: 0; }
+
+ul, ol { padding-left: 40px; max-width: 50%; margin-left: auto; margin-right: auto; text-align: left; }
+ul ul, ol ol { max-width: 100%; margin-left: 0; margin-right: 0; }
+.mobile ul, .mobile ol { max-width: 100%; }
+.mnemonics { display: inline-block; text-align: left; }
+
+/* AnKing tables */
+table {
+  margin-left: auto; margin-right: auto; border-collapse: collapse; overflow: scroll;
+  white-space: normal; font-style: normal; font-size: clamp(0.1rem, 1.7vw, 0.9rem) !important; max-width: 95vw;
+  color: #000; border: 1px solid #a4cde0; background-color: #fff;
+}
+table span { font-size: clamp(0.1rem, 1.7vw, 0.9rem) !important; }
+table tr, td, th { padding: clamp(0.05rem, 1vw, 1rem); }
+table td:first-child { border-left: 1px solid white; }
+table td:last-child { border-right: 1px solid white; }
+table tr td:first-child[colspan]:last-child[colspan] { background-color: #fff; color: #367390; border-top: 3px solid #367390; border-bottom: 3px solid #367390; }
+table th { background-color: #ddecf2; color: #266988; border: 1px solid #fff; font-weight: normal; }
+table tr:nth-child(even) { color: #000; background-color: #f8f8f8; }
+.nightMode table, .night_mode table { color: #fff; border: 1px solid #393743; background-color: #26252b; }
+.nightMode table th, .night_mode table th { background-color: #19181d; color: #3086ae; border: 1px solid #393743; }
+.nightMode table tr:nth-child(even), .night_mode table tr:nth-child(even) { color: #fff; background-color: #2e2e36; }
+.nightMode tr td:first-child[colspan]:last-child[colspan], .night_mode tr td:first-child[colspan]:last-child[colspan] { background-color: #19181d; color: #4491b6; border-top: 3px solid #393743; border-bottom: 3px solid #393743; }
+.nightMode table td:first-child, .night_mode table td:first-child { border-left: 1px solid black; }
+.nightMode table td:last-child, .night_mode table td:last-child { border-right: 1px solid black; }

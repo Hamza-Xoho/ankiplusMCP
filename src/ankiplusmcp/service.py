@@ -9,10 +9,11 @@ from .artifacts import Artifacts
 from .cards import Cards
 from .review import Review
 from .payloads import Payloads
+from .ledger import Ledger
 from .settings import PROFILES, default_library_root, library_settings_path
 from .library import Library
 
-class Service(Sources, Artifacts, Cards, Review, Payloads):
+class Service(Sources, Artifacts, Cards, Review, Payloads, Ledger):
     def __init__(self, root, source_roots, profile=None, browser='auto', books_folders=(),
                  library_root=None, library_settings=None):
         self.store = Store(root, source_roots)

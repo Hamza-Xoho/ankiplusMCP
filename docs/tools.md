@@ -2,7 +2,7 @@
 
 [README](../README.md) · [Setup](setup.md) · [Developer architecture](developer-guide.md)
 
-These are the **41 MCP tools** registered by [server.py](../src/ankiplusmcp/server.py).
+These are the **45 MCP tools** registered by [server.py](../src/ankiplusmcp/server.py).
 Students normally ask their assistant for an outcome; the assistant makes these
 calls. Developers can use this reference to understand the same calls and follow
 them into the code. The tools do no model inference and no Anki collection I/O.
@@ -237,7 +237,10 @@ This does not run extraction or OCR again.
 **Use it to:** get higher-resolution crops, or export a whole slide containing vector artwork.
 
 **Inputs:** `workspace`, optional `pages`, `zoom=4` (0.5–6), `min_frac=0.05`
-(minimum placement area as a fraction of page area), `whole_page=false`.
+(minimum placement area as a fraction of page area), `whole_page=false`,
+`native=false`. With `native=true`, each embedded image is saved at its own
+resolution (what `pdfimages` gives), marked `native: true`; a page whose image
+can't be decoded falls back to rendering.
 **Returns:** a job; completed result includes figure artifact records and a JSON
 `manifest`. Requires a PDF source; does not require prior text extraction.
 
@@ -402,6 +405,56 @@ rectangles; `render_cards` shows the actual front/back card approximation. Write
 media and `occlusions/<id>.json`, advancing revision. No OCR dependency is needed
 when you supply rectangles yourself.
 
+### prepare_media
+
+**Use it to:** turn a slide figure, book figure or page render into the image on a card's back.
+
+**Inputs:** `workspace`, image `artifact`, `filename` (lower-cased and reduced
+to letters, digits, `_` and `-`; the extension becomes `.jpg`), optional `crop`
+`[left, top, right, bottom]` as fractions, `max_px=900` (200–2000),
+`quality=85` (50–95), `replace=false`.
+**Returns:** the `artifact` under `media/`, a `media` entry for the card's
+`media` list, the `img` tag, the size in pixels and bytes. A different picture
+under an existing name is refused unless `replace=true`. Nothing is written to Anki.
+
+## The note type and refactors
+
+### get_note_type_kit
+
+**Use it to:** create the AnkiPlus Cloze note type (the AnKing Step look) with
+the Anki MCP, or check whether a note type already has that look.
+
+**Inputs:** optional `existing_css` (a note type's CSS from the Anki MCP's `model_styling`).
+**Returns:** `model_name`, `in_order_fields`, `is_cloze`, `card_templates`
+(`Name`, `Front`, `Back`) and `css` in the shape `create_model` takes, plus
+`style_version`; with `existing_css`, an `existing` block saying whether that
+CSS carries the `ankiplus-style` marker and is up to date. Read-only. The kit
+files live in [src/ankiplusmcp/notetype](../src/ankiplusmcp/notetype/).
+
+### save_snapshot
+
+**Use it to:** keep the "before" of notes about to be refactored.
+
+**Inputs:** `workspace`, `label` (for example `L004`), `notes` (the Anki MCP's
+`notes_info` output with full fields; excerpts are refused), optional `cards`
+(`cards_stats` records). One snapshot per label; a second is refused.
+**Returns:** the snapshot artifact (`refactor/<label>/before.json`) and counts.
+
+### compare_readback
+
+**Use it to:** check a refactor's writes against the snapshot.
+
+**Inputs:** `workspace`, `label`, `notes` read back after writing, optional
+`cards`, `media_names` (from `get_media_files_names`), `required_tags` (any one
+must be on each note), `changed_answers_ok` (note IDs whose question change the
+student approved).
+**Returns:** `problems` (`ANSWER_CHANGED`, `CLOZE_LOST`, `CARD_COUNT`,
+`UNTAGGED`, `HISTORY_RESET`, `OCCLUSION_CHANGED`, `NOT_READ_BACK`,
+`MISSING_MEDIA`, `SYNTAX`; `CLOZE_ADDED` as info), `problem_count`,
+`new_notes`, average back length before and after, and the images referenced.
+Writes `refactor/<label>/readback.json` and `report.json`. It compares what the
+host supplied; it never reads the collection itself.
+
 ## Cards, organisation and previews
 
 ### resolve_target
@@ -473,13 +526,19 @@ check uses these records; saving them does not change cards or extract a source.
 
 **Use it to:** catch mechanical problems before previewing or preparing cards for Anki.
 
-**Inputs:** `workspace`, optional `ids`, `house_style=false`, `coverage=false`.
+**Inputs:** `workspace`, optional `ids`, `house_style=false`, `coverage=false`, `look=false`.
 **Returns:** `findings` with codes/severity, `blockers`, optional `coverage`,
 `checked`, and `source_accuracy_verified: false`. Card-only technical checks
 need no lecture. Cloze cards also get two warnings (never blockers): `LEAK`
 when an answer can be read from what its own card shows (a visible sibling
 contains it or shares its stem, as with thyropharyngeus and thyroid; or the
 surrounding text or the card's own hint contains it), and `LIST` when one cloze holds a list of three or more items.
+With `look=true`, cloze cards also get warnings where they drift from the
+AnKing look: `LOOK_BOLD` (no bold subject outside the blanks), `LOOK_BLANKS`
+(more than two cloze numbers), `LOOK_EXTRA_LINES` and `LOOK_EXTRA_WORDS` (a back
+over three lines or about 45 words, footer and images excluded),
+`LOOK_SOURCE_TALK` ("the slides say" in the back) and `LOOK_FOOTER` (no
+`<div class="src">` footer).
 Coverage requires completed extraction; early text gives `LABELS_PENDING`.
 
 **Example:** `check_cards {"workspace":"WORKSPACE","coverage":true}`.

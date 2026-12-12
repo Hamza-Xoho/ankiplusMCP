@@ -45,7 +45,7 @@ class Cards:
             self.store.write_json(workspace,'omissions.json',omissions)
         return {'revision':state['revision'],'saved':len(omissions)}
 
-    def check_cards(self, workspace, ids=None, house_style=False, coverage=False):
+    def check_cards(self, workspace, ids=None, house_style=False, coverage=False, look=False):
         from cards.check.lint import lint, CLOZE
         cards = self._select(workspace,ids)
         findings=[]
@@ -63,6 +63,9 @@ class Cards:
             if card['kind']=='io':
                 for message in io_errors(card['fields']):
                     finding('IO',message)
+            if look:
+                from .style import look_warnings
+                findings.extend(dict(f,card_id=card['id']) for f in look_warnings(card))
             if house_style:
                 findings.extend(dict(f,card_id=card['id']) for f in lint(card,tag_root=self.profile.tag_root))
         coverage_result=None
@@ -76,7 +79,7 @@ class Cards:
             for objective in coverage_result['objectives_without_t1']:
                 findings.append({'code':'COVERAGE','severity':'warn','message':f'Objective {objective} has no tier-1 card.'})
         return {'findings':findings,'blockers':sum(f['severity']=='blocker' for f in findings),
-                'coverage':coverage_result,'checked':len(cards),'house_style':house_style,
+                'coverage':coverage_result,'checked':len(cards),'house_style':house_style,'look':look,
                 'source_accuracy_verified':False}
 
     def render_cards(self, workspace, ids=None, front=None, back=None, css=None, per_sheet=8, desktop_sample=0, light=False):
