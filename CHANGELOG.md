@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## Unreleased
+## 0.3.14 (2026-12-12)
 
 - **Cards in the AnKing look.** The companion skill now spells out the AnKing
   Step style: short fronts with a bold subject, backs of one to three lines or
@@ -18,6 +18,10 @@ Claude Desktop extension and the skill zip attached.
   lecture, then batches; cloze numbers and answers kept; studied cards whose
   question would change go to the student first; retired cards suspended and
   tagged, never deleted; snapshot before and readback after.
+
+Merged:
+
+- Skill: AnKing look, slides as ceiling, refactor workflow (#20)
 
 ## 0.3.13 (2026-11-29)
 
