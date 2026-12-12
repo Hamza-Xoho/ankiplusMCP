@@ -1,7 +1,7 @@
 {
   "name": "ankiplusmcp-skill",
   "displayName": "AnkiPlus skill",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "description": "The AnkiPlus companion skill on its own, for Claude Desktop and claude.ai, where the AnkiPlus server comes from the .mcpb extension. Claude Code users install the ankiplusmcp plugin instead.",
   "author": {
     "name": "Hamza-Xoho",

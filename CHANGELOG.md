@@ -4,7 +4,7 @@ Releases are published on the
 [releases page](https://github.com/Hamza-Xoho/ankiplusMCP/releases) with the
 Claude Desktop extension and the skill zip attached.
 
-## Unreleased
+## 0.3.15 (2026-12-12)
 
 - **AnkiPlus Cloze note type.** `get_note_type_kit` serves a cloze note type
   in the AnKing Step look (Arial, blue answers, centred italic backs,
@@ -18,6 +18,10 @@ Claude Desktop extension and the skill zip attached.
   and `compare_readback` checks the readback for changed answers, lost clozes,
   reset history, missing tags and missing images.
 - **AnKing-look warnings.** `check_cards` with `look: true`.
+
+Merged:
+
+- AnkiPlus Cloze kit, back images, native figures, refactor ledger (#21)
 
 ## 0.3.14 (2026-12-12)
 
