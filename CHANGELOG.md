@@ -6,6 +6,21 @@ Claude Desktop extension and the skill zip attached.
 
 ## Unreleased
 
+- **AnkiPlus Cloze note type.** `get_note_type_kit` serves a cloze note type
+  in the AnKing Step look (Arial, blue answers, centred italic backs,
+  phone-sized figures, a small source footer). On a first build Claude creates
+  it with the Anki MCP when the student has no cloze type of their own, and
+  never restyles an existing one without asking.
+- **Back images.** `prepare_media` crops, sizes and names a slide or book
+  figure for a card's back; `export_figures` with `native: true` saves a
+  slide's embedded figure at its own resolution.
+- **Refactor ledger.** `save_snapshot` keeps notes' "before" from the Anki MCP,
+  and `compare_readback` checks the readback for changed answers, lost clozes,
+  reset history, missing tags and missing images.
+- **AnKing-look warnings.** `check_cards` with `look: true`.
+
+## 0.3.14 (2026-12-12)
+
 - **Cards in the AnKing look.** The companion skill now spells out the AnKing
   Step style: short fronts with a bold subject, backs of one to three lines or
   just a figure, and the source in a small footer. Every build looks for a slide
@@ -19,18 +34,9 @@ Claude Desktop extension and the skill zip attached.
   question would change go to the student first; retired cards suspended and
   tagged, never deleted; snapshot before and readback after.
 
-- **AnkiPlus Cloze note type.** `get_note_type_kit` serves a cloze note type
-  in the AnKing Step look (Arial, blue answers, centred italic backs,
-  phone-sized figures, a small source footer). On a first build Claude creates
-  it with the Anki MCP when the student has no cloze type of their own, and
-  never restyles an existing one without asking.
-- **Back images.** `prepare_media` crops, sizes and names a slide or book
-  figure for a card's back; `export_figures` with `native: true` saves a
-  slide's embedded figure at its own resolution.
-- **Refactor ledger.** `save_snapshot` keeps notes' "before" from the Anki MCP,
-  and `compare_readback` checks the readback for changed answers, lost clozes,
-  reset history, missing tags and missing images.
-- **AnKing-look warnings.** `check_cards` with `look: true`.
+Merged:
+
+- Skill: AnKing look, slides as ceiling, refactor workflow (#20)
 
 ## 0.3.13 (2026-11-29)
 
